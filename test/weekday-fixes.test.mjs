@@ -616,3 +616,37 @@ test("a berth reached in the evening is the PM column's, even when the unit goes
   assert.equal(cols(dover), "-/RE/RE PM", "the morning row: no AM berth, RE at night");
   assert.equal(cols(late), "-/RE/RE PM", "and the 01+08 back to the depot ends the night, not a morning");
 });
+
+test("the Metro sheet's ENDS is each row's own: back in for the morning is AM, the night's is PM", async () => {
+  /* ENDS was read off the whole diagram - where it finished, and in which
+     half of the day - so a unit that came back into a depot after the
+     morning peak and went out again for the evening read PM on its morning
+     row too, and the Metro sheets showed nothing but PM. Each row now says
+     where the unit goes in next: before 14:00 is its morning arrival (GPU
+     AM), and a row whose next berth is later than that reads where the unit
+     finishes the night (SG PM) - the AM and PM columns of the berthing
+     books, written the depot's way. */
+  const { geniusPairCsv } = await import("./helpers/synth.mjs");
+  const st = (code, arr, dep, hc, ev) => ({ code, arr, dep, hc, ev });
+  const day = [
+    { code: "SG203", fleet: "465/9", units: "465901.", pos: 1, stops: [
+      st("SLADEGD", "", "06:01", "5B09"), st("CHRX", "06:50", "07:00", "2B09"),
+      st("GRVPKUS", "08:40", "16:20", "5F34", "#"), st("CHRX", "16:50", "17:00", "2F34"),
+      st("SLADEGD", "18:30", "", "")] },
+    { code: "SG204", fleet: "465/9", units: "465902.", pos: 1, stops: [
+      st("SLADEGD", "", "06:11", "5B11"), st("CHRX", "07:00", "07:10", "2B11"),
+      st("GRVPCSD", "14:30", "17:10", "5F36", "#"), st("CHRX", "17:40", "17:50", "2F36"),
+      st("SLADGUS", "20:05", "", "")] },
+  ];
+  const p = geniusPairCsv(day);
+  const r = await built().GENIUS.build([p.summary, p.detail]);
+  const secs = r.metroSecs[Object.keys(r.labels)[0]] || new Map();
+  const row = (sec, hc) => (secs.get(sec) || []).find(e => (e.headcode || "").startsWith(hc));
+  const ends = (sec, hc) => { const e = row(sec, hc); return e ? e.units.map(u => u.ends).join(",") : "(no row)"; };
+  assert.equal(ends("SLADE GREEN", "5B09"), "GPU AM",
+    "203 is back in the Grove Park up sidings at 08 40: its morning row ends GPU AM");
+  assert.equal(ends("GROVE PARK", "5F34"), "SG PM", "and its evening row ends the night at Slade Green");
+  assert.equal(ends("SLADE GREEN", "5B11"), "SGU PM",
+    "204 is not back in until 14 30, so its morning row reads where it finishes the night");
+  assert.equal(ends("GROVE PARK", "5F36"), "SGU PM");
+});

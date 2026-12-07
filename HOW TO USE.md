@@ -447,11 +447,22 @@ day was built from:
   unheaded spares a long comment runs into. **S** is the split column and is
   filled in: **Y** where the formation comes apart again later today, **N**
   where it stays as one, and empty against a single unit, which has nothing
-  to split. Grove Park and Slade Green get an **AM** and a **PM** sheet each,
-  split at ten in the morning, and their **ROAD** column says which road the
-  working comes off — **DOWNS**, **UPS**, **SHED**, **C/END** or **L/END**.
+  to split. **ENDS** is each line's own: where that unit goes into a depot
+  next. Back in before two in the afternoon is its morning arrival —
+  **GP AM**. Otherwise it is where the unit finishes the night — **SG PM**.
+  So a unit that comes back in after the morning peak and goes out again
+  for the evening reads AM on its morning line and PM on its evening one.
+  Grove Park and Slade Green get an **AM** and a **PM** sheet each, split at
+  ten in the morning, and their **ROAD** column says which road the working
+  comes off — **DOWNS**, **UPS**, **SHED**, **C/END** or **L/END**.
   Everywhere else the ROAD column is left for you. On screen it has one
   **Sheet** tab with a **Location** picker.
+* Grove Park's two Metro sheets are **in parts, a road to each**: **SHED**
+  first, then **UPS**, then **DOWNS**, each under its own heading and in
+  time order inside it. The two extensions, **C/END** and **L/END**, come
+  after them as a part of their own, and anything that does not come off a
+  road (off the platform) goes last, under **OTHER**. A heading is never
+  left on its own at the foot of a page: it goes over with its first train.
 * The **High Speed** book is your **Class 395 Allocations Sheet**, in its
   current template: a sheet per day, a block per depot (Ashford, Faversham,
   Margate, Ramsgate), last night's arrivals on the left and today's

@@ -4,6 +4,34 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.35.0 — 7 December 2026 — Metro ENDS line by line, and Grove Park by road
+
+**ENDS.** Every ENDS on the Metro sheets read PM. The column was the
+diagram's: where the unit finished its day, and in which half, written
+against every line of it. Most Metro diagrams go back into a depot after
+the morning peak and out again for the evening, so they finish in the
+evening, and the morning lines read PM too, though the unit was back in by
+ten. ENDS is now each line's own: where that unit goes into a depot next.
+Back in before 14:00 is its morning arrival (GP AM, GPU AM, SG AM).
+Otherwise it is where the unit finishes the night (SG PM), the same as the
+berthing books' AM and PM columns. A line whose next berth is after 14:00
+reads where the unit finishes the night, as the PM column does. The weekday
+reports and the weekend prints read it the same way.
+
+**Grove Park by road.** Grove Park's AM and PM sheets were one list in time
+order, and the depot works its shed, up sidings and down sidings
+separately. Each sheet is now in parts: SHED, then UPS, then DOWNS, each
+under a heading across the sheet and in time order inside it. The two
+extensions, C/END and L/END, come after as a part of their own, and
+anything that comes off no road (the platform) goes last, under OTHER. A
+heading goes over a page break with its part's first train, never left at
+the foot of a page. The ROAD column still names the road on every train.
+Slade Green stays one list.
+
+The Rules tab says both. Its ROAD entry still said the column was left
+empty; it now says what the tool fills in at the two depots. Checked on
+made-up days; not yet against a real day's Metro book.
+
 ## 3.34.4 — 26 October 2026 — a berth reached in the evening is the PM column's
 
 RM013 on the 26/10 reports works passenger trains all day from Dover

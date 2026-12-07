@@ -572,7 +572,7 @@
     </div>
     <div class="lineup" id="lineup" aria-hidden="true"></div>
     <div class="mast-meta">
-      <span class="ver">Version <b>3.34.4</b> · 26 October 2026</span>
+      <span class="ver">Version <b>3.35.0</b> · 7 December 2026</span>
     </div>
   </header>
 
@@ -1902,8 +1902,8 @@
       for themselves is named there, nothing is quietly guessed at.</p>
     <p class="smallprint">Everything runs inside this one file, in the
       browser, on this computer: no report, print or sheet leaves it, and it
-      works without an internet connection. Version 3.34.4
-      &middot; 26 October 2026. If something looks wrong, check you have the
+      works without an internet connection. Version 3.35.0
+      &middot; 7 December 2026. If something looks wrong, check you have the
       newest copy before reporting it — an old copy keeps working, and keeps
       its old mistakes.</p>
   </footer>
@@ -3244,6 +3244,11 @@ const SHEETS_RULES = (() => {
         { p: "Grove Park and Slade Green get an AM sheet and a PM sheet, " +
              "split at " + hhmm(env.metroSplit || 600) + ", the way the " +
              "hand-kept workbook splits them." },
+        { p: "Grove Park's two sheets are in parts, a road to each: SHED, " +
+             "then UPS, then DOWNS, each under its own heading and in time " +
+             "order inside it. The two extensions, C/END and L/END, come " +
+             "after them as a part of their own, and anything that does not " +
+             "come off a road — off the platform — goes last, under OTHER." },
         { p: "Reading a line from left to right:" },
         { table: { head: ["Column", "What it holds"], rows: [
           ["TRAIN I.D.", "The headcode, written once against the top line of " +
@@ -3258,7 +3263,9 @@ const SHEETS_RULES = (() => {
           ["DIAG", "The day's work the unit is booked to, with its code."],
           ["FORMATION", "The unit number where the plan names one."],
           ["ROAD, or PLATFORM at a terminus",
-           "Left ruled and empty, to write in."],
+           "At Grove Park and Slade Green, the road the working comes off, " +
+           "in the depot's own words: SHED, UPS, DOWNS, C/END, L/END. " +
+           "Everywhere else it is left ruled and empty, to write in."],
           ["COMMENTS", "Left ruled and empty, to write in."],
           ["S", "Whether this formation splits: Y where the units come " +
            "apart again later today, N where they stay as one. It is " +
@@ -3266,8 +3273,12 @@ const SHEETS_RULES = (() => {
            "nothing to split, and its cell is left empty — which is how the " +
            "depot's own workbook keeps it."],
           ["R/T, L/S", "Left ruled and empty, to write in."],
-          ["ENDS", "Where the diagram finishes, and which half of the day it " +
-           "finishes in — GP PM, SG AM."],
+          ["ENDS", "Each line's own: where that unit goes into a depot " +
+           "next. Back in before " + hhmm(env.amCutoff || 840) + " is its " +
+           "morning arrival — GP AM. Otherwise it is where the unit " +
+           "finishes the night — SG PM. A unit that comes back in after the " +
+           "morning peak and goes out again for the evening reads AM on its " +
+           "morning line and PM on its evening one."],
           ["MILES", "What the diagram runs, out of the Diagram Detail export. " +
            "A report saved as a PDF carries no mileage and the cell stays " +
            "empty."],
@@ -5566,7 +5577,8 @@ if (typeof globalThis !== "undefined") globalThis.SHEETS_STOCKREQ = SHEETS_STOCK
 
    Grove Park and Slade Green get an AM and a PM sheet, which is how the real
    workbook splits them, and their ROAD column carries the Dn / Up / Shed the
-   working comes off. */
+   working comes off. Grove Park's two are in parts, a road to each: SHED,
+   UPS, DOWNS, then the two extensions. */
 "use strict";
 const SHEETS_METRO = (() => {
 const X = SHEETS_XLSX;
@@ -5644,6 +5656,35 @@ function roadOf(e) {
   const origin = (e.pub && e.pub.sheet) || "";
   return PRINT_ROAD[origin] || DEPOT_ROAD[String(origin).toUpperCase()] || "";
 }
+/* Grove Park's sheets are read road by road. The depot works its shed, its
+   up sidings and its down sidings as three jobs, and one list in time order
+   left each of them picking its own trains out of everybody's. So each AM
+   and PM sheet is in parts: the shed, then the up sidings, then the down
+   sidings, each under its own heading and in time order inside it. The
+   extensions at the two ends of the depot - its own C/END and L/END - come
+   after them as a part of their own, and a departure the tool cannot put on
+   a road at all (off the platform) comes last, under OTHER, rather than
+   being left to look as if it came off the down sidings above it. */
+const ROAD_PARTS = {
+  "GROVE PARK": [["SHED"], ["UPS"], ["DOWNS"], ["C/END", "L/END"]],
+};
+function partsFor(sec, sorted) {
+  const plan = ROAD_PARTS[sec];
+  if (!plan) return [{ label: "", entries: sorted }];
+  const parts = plan.map(roads => ({ roads, entries: [] }));
+  const other = { roads: null, entries: [] };
+  for (const e of sorted) {
+    const road = roadOf(e);
+    (parts.find(p => p.roads.includes(road)) || other).entries.push(e);
+  }
+  return parts.concat([other]).filter(p => p.entries.length).map(p => ({
+    // the part for the two extensions is headed by the ones it holds
+    label: p.roads
+      ? p.roads.filter(rd => p.entries.some(e => roadOf(e) === rd)).join(" & ")
+      : "OTHER",
+    entries: p.entries,
+  }));
+}
 
 /* looks: 1 = section title, 3 = centred body, 5 = right, 6 = bold centred */
 const HEAD_LOOK = 6, BODY_LOOK = 3, TITLE_LOOK = 1;
@@ -5680,7 +5721,8 @@ function layoutSection(name, entries, dateLbl, dateFull, days) {
   put(r, 13, dateLbl, 2);
   merges.push("A1:E1");
   rowHeights.set(r, 18); r++;
-  const head = headings(name.replace(/ (AM|PM)$/, ""));
+  const sec = name.replace(/ (AM|PM)$/, "");
+  const head = headings(sec);
   head.forEach((h, i) =>
     put(r, i + 1, h, HEAD_LOOK, [null, null, "medium", "medium"]));
   rowHeights.set(r, 18); r++;
@@ -5691,53 +5733,69 @@ function layoutSection(name, entries, dateLbl, dateFull, days) {
     return ka - kb;
   });
   const blockRows = [];
-  for (const e of sorted) {
-    const first = r;
-    // one formation is one unbreakable block on the paper
-    blockRows.push(first);
-    /* This sheet reads by POSITION, lowest first, which is not the berthing
-       books' order - they list the units the way they stand on the ground,
-       front one first. The operator's own workbook numbers the POS column
-       1, 2, 3 straight down every formation on it. */
-    const units = e.units.slice().sort((a, b) => {
-      const pa = finite(a.pos) ? +a.pos : 99, pb = finite(b.pos) ? +b.pos : 99;
-      return pa - pb || (a.diag < b.diag ? -1 : a.diag > b.diag ? 1 : 0);
-    });
-    units.forEach((u, i) => {
-      const lastOfEntry = i === units.length - 1;
-      const bot = lastOfEntry ? "thin" : null;
-      const col = (c, v, look, num) =>
-        put(r, c, v, look === undefined ? BODY_LOOK : look,
-            [c === 1 ? "medium" : "thin", c === NCOL ? "medium" : "thin", null, bot],
-            false, num);
-      // written once, against the top row of the formation
-      col(1, i === 0 ? (e.headcode || "") : "");
-      col(2, i === 0 ? fmtTime(e.time, e.time_kind) : "");
-      col(3, "");                                   // STATION / SIGNAL: by hand
-      col(4, i === 0 ? destName(e.dest) : "");
-      col(5, finite(u.pos) ? +u.pos : "", undefined, finite(u.pos));
-      col(6, (u.code || "") + u.diag);
-      col(7, u.unit || "");                         // the allocated unit
-      // ROAD: the depot road this working comes off, where the tool knows
-      // it; a platform departure and everywhere but the two depots stay
-      // blank for the depot to write in
-      col(8, i === 0 ? roadOf(e) : "");
-      col(9, "");                                   // COMMENTS: by hand
-      col(10, ""); col(11, "");                     // the two spares
-      /* S is the depot's SPLIT column: Y where this formation comes apart
-         again later today, N where it stays as one, written against every
-         unit of the formation the way the workbook writes it. A lone unit
-         has nothing to split and the workbook leaves its cell empty, so
-         this does too — an N there would be answering a question nobody
-         asked. Both SPLITS and SPLITS PM are a Y: the column asks whether
-         it splits, not when. */
-      col(12, units.length > 1 ? (e.flag ? "Y" : "N") : "");
-      col(13, ""); col(14, "");                     // R/T, L/S: by hand
-      col(15, u.ends || "");
-      col(16, finite(u.miles) ? Math.round(+u.miles) : "", 5, finite(u.miles));
-      rowHeights.set(r, 18);
-      r++;
-    });
+  for (const part of partsFor(sec, sorted)) {
+    /* A part's heading is a band across the whole sheet, ruled like the
+       column headings, and goes over the page with the part's first
+       formation rather than being left on its own at the foot of a page. */
+    let partRow = null;
+    if (part.label) {
+      partRow = r;
+      for (let c = 1; c <= NCOL; c++)
+        put(r, c, c === 1 ? part.label : "", TITLE_LOOK,
+            [c === 1 ? "medium" : null, c === NCOL ? "medium" : null, "medium", "thin"],
+            true);
+      merges.push("A" + r + ":P" + r);
+      rowHeights.set(r, 18); r++;
+    }
+    for (const e of part.entries) {
+      const first = r;
+      // one formation is one unbreakable block on the paper
+      blockRows.push(partRow !== null ? partRow : first);
+      partRow = null;
+      /* This sheet reads by POSITION, lowest first, which is not the berthing
+         books' order - they list the units the way they stand on the ground,
+         front one first. The operator's own workbook numbers the POS column
+         1, 2, 3 straight down every formation on it. */
+      const units = e.units.slice().sort((a, b) => {
+        const pa = finite(a.pos) ? +a.pos : 99, pb = finite(b.pos) ? +b.pos : 99;
+        return pa - pb || (a.diag < b.diag ? -1 : a.diag > b.diag ? 1 : 0);
+      });
+      units.forEach((u, i) => {
+        const lastOfEntry = i === units.length - 1;
+        const bot = lastOfEntry ? "thin" : null;
+        const col = (c, v, look, num) =>
+          put(r, c, v, look === undefined ? BODY_LOOK : look,
+              [c === 1 ? "medium" : "thin", c === NCOL ? "medium" : "thin", null, bot],
+              false, num);
+        // written once, against the top row of the formation
+        col(1, i === 0 ? (e.headcode || "") : "");
+        col(2, i === 0 ? fmtTime(e.time, e.time_kind) : "");
+        col(3, "");                                   // STATION / SIGNAL: by hand
+        col(4, i === 0 ? destName(e.dest) : "");
+        col(5, finite(u.pos) ? +u.pos : "", undefined, finite(u.pos));
+        col(6, (u.code || "") + u.diag);
+        col(7, u.unit || "");                         // the allocated unit
+        // ROAD: the depot road this working comes off, where the tool knows
+        // it; a platform departure and everywhere but the two depots stay
+        // blank for the depot to write in
+        col(8, i === 0 ? roadOf(e) : "");
+        col(9, "");                                   // COMMENTS: by hand
+        col(10, ""); col(11, "");                     // the two spares
+        /* S is the depot's SPLIT column: Y where this formation comes apart
+           again later today, N where it stays as one, written against every
+           unit of the formation the way the workbook writes it. A lone unit
+           has nothing to split and the workbook leaves its cell empty, so
+           this does too — an N there would be answering a question nobody
+           asked. Both SPLITS and SPLITS PM are a Y: the column asks whether
+           it splits, not when. */
+        col(12, units.length > 1 ? (e.flag ? "Y" : "N") : "");
+        col(13, ""); col(14, "");                     // R/T, L/S: by hand
+        col(15, u.ends || "");
+        col(16, finite(u.miles) ? Math.round(+u.miles) : "", 5, finite(u.miles));
+        rowHeights.set(r, 18);
+        r++;
+      });
+    }
   }
   /* The block every sheet in the real workbook ends with: a blank row, the
      issue date with room for a name and a signature beside it, and the line
@@ -7341,17 +7399,8 @@ function generate(diags, prof, stabling, warn){
       mlAt[i] = ml;
     }
     const before = i => (i > 0 ? mlAt[i-1] : 0);
-    /* Where the DIAGRAM finishes, one answer for the whole day rather than
-       one per row: the berth, then which half of the day it gets there in.
-       The Metro sheet's ENDS column reads "GP PM", "SG AM". Worked out once
-       per diagram so the code lookup warns at most once about it. */
-    const lastStop = stops[stops.length-1];
-    const endT = lastStop.arr !== null ? lastStop.arr : lastStop.dep;
-    const endCode = codeFor(lastStop.loc, BERTH_CODE, warn, dlabel);
-    const dayEnd = endCode
-      ? endCode + (endT !== null && sortkey(endT) < AM_CUTOFF ? " AM" : " PM") : "";
     meta.set(dk, {rows, stops, stints, num:v.num, code:v.code, fleet:v.fleet,
-                  before, miles: ml, dayEnd});
+                  before, miles: ml});
     for (let si = 0; si < stints.length; si++){
       const [a,b] = stints[si];
       const origin = stops[a].loc;
@@ -7457,7 +7506,7 @@ function generate(diags, prof, stabling, warn){
     const sec = e.sec, grp = new Set(sections[sec]);
     const blocks = [];
     for (const {dk, si, ei} of e.units){
-      const {rows, stops, stints, num, code, fleet, before, miles, dayEnd} = meta.get(dk);
+      const {rows, stops, stints, num, code, fleet, before, miles} = meta.get(dk);
       const later = stints.slice(si+1).map(([a,]) => stops[a].loc);
       // E answers "where does it end up after this entry". An entry that comes
       // off the last berth ends wherever the diagram ends; an earlier entry
@@ -7508,11 +7557,23 @@ function generate(diags, prof, stabling, warn){
          total after its own leg, so both ends are read with `before`. */
       const mgFrom = before(stops[a].dep_idx !== null ? stops[a].dep_idx : stops[a].i0);
       const mgTo = before(stops[b].i0);
+      /* ENDS on the Metro sheet, this row's own and not the diagram's:
+         where the unit goes into a depot next - in before AM_CUTOFF is its
+         morning arrival, otherwise where it finishes the night. The same
+         rule as the weekday books (genius.js), off this book's own AM and
+         PM columns. */
+      let endsRow;
+      if (later.length === 0) endsRow = Dv ? Dv + " AM" : Ev ? Ev + " PM" : "";
+      else {
+        const nb = stops[stints[si+1][0]], nbT = nb.arr !== null ? nb.arr : nb.dep;
+        endsRow = Dv && nbT !== null && sortkey(nbT) < AM_CUTOFF ? Dv + " AM"
+                : Ev ? Ev + " PM" : "";
+      }
       blocks.push({dk, num, code, si, sa: a, sb: b,
                    pos: e.exit_fm.has(num) ? e.exit_fm.get(num) : 999,
                    D:Dv, E:Ev, att:attBefore, devents, bound_loc:stops[b].loc,
                    pax_after:paxAfter, later:later.length > 0,
-                   ends: dayEnd, miles,
+                   ends: endsRow, miles,
                    mg: (mgFrom !== null && mgTo !== null && mgTo >= mgFrom)
                        ? Math.round(mgTo - mgFrom) : undefined,
                    cls:prof.fleets[fleet]});
@@ -9228,6 +9289,20 @@ const GENIUS = (() => {
               (prof.firstDepAll || lb.arr === null ||
                dayT(lb.arr) >= AM_CUTOFF)) D = "";
         }
+        /* ENDS on the Metro sheet is this row's, not the diagram's: where
+           the unit goes into a depot next. In before AM_CUTOFF is its morning
+           arrival (GP AM); otherwise it reads where the unit finishes the
+           night (SG PM) - the AM and PM columns of the berthing books, put
+           the depot's way. Read off the whole diagram, a unit that came back
+           in after the morning peak and went out again for the evening read
+           PM on every row, and the Metro sheets showed nothing but PM. */
+        let endsRow;
+        if (later.length === 0) endsRow = D ? D + " AM" : E ? E + " PM" : "";
+        else {
+          const nb = later[0], nbT = nb.arr !== null ? nb.arr : nb.dep;
+          endsRow = D && nbT !== null && dayT(nbT) < AM_CUTOFF ? D + " AM"
+                  : E ? E + " PM" : "";
+        }
         let paxAfter = false;
         for (let i = u.exitIdx + 1; i < stops.length; i++) {
           const s = stops[i];
@@ -9242,15 +9317,6 @@ const GENIUS = (() => {
           for (let k = sa; k <= sb; k++) if (stops[k].act === "#") return true;
           return false;
         })();
-        /* Where the DIAGRAM ends, which is one answer for the whole day
-           rather than one per row: the Metro sheet's ENDS column reads
-           "GP PM" or "SG AM" - the berth, then which half of the day it
-           finishes in. */
-        const endT = lastStop.arr !== null ? lastStop.arr : lastStop.dep;
-        const endCode = bcode(locName(lastStop), warn, u.diag);
-        const dayEnd = endCode
-          ? endCode + (endT !== null && dayT(endT) < AM_CUTOFF ? " AM" : " PM")
-          : "";
         /* The allocation sheet's MG is per WORKING, not per day: AZ623 is
            143 miles on its 09+54 row and 182 on its 16+26 one. The stint's
            span in running miles gives exactly that. */
@@ -9306,7 +9372,7 @@ const GENIUS = (() => {
           }
         }
         const blk = { diag: u.diag, si: u.si, exitIdx: u.exitIdx,
-                      dayEnd, miles, mg, hl, turn,
+                      endsRow, miles, mg, hl, turn,
                       /* the stint's first and last stop, as indices into
                          stopsOf() of the diagram's Detail: the High Speed
                          allocations sheet reads where this part of the day
@@ -9832,10 +9898,10 @@ const GENIUS = (() => {
                       diag: x.diag.slice(2), end: x.end,
                       /* the Metro sheet's own columns: it prints the diagram
                          with its two-letter code, the Position as a column of
-                         its own, where the diagram ends and how far it runs.
-                         The berthing books use none of them. */
+                         its own, where the unit goes in next (ENDS) and how
+                         far it runs. The berthing books use none of them. */
                       code: x.diag.slice(0, 2), pos: x.pos,
-                      ends: x.dayEnd || "", miles: x.miles };
+                      ends: x.endsRow || "", miles: x.miles };
           if (x.mg != null) u.mg = x.mg;
           if (x.hl != null) u.hl = x.hl;
           if (x.sa != null) { u.sa = x.sa; u.sb = x.sb; }
@@ -15377,6 +15443,7 @@ function rulesEnv(b, res, secNames) {
     endStyle: SHEETS_DATA.END_STYLE,
     routeByHc: SHEETS_DATA.ROUTE_BY_HC,
     dayRoll: RB.DAY_ROLL, pmBreak: RB.PM_BREAK, runRound: RB.RUN_ROUND,
+    amCutoff: RB.AM_CUTOFF,
     berthStay: RB.BERTH_STAY,
     turnSpurs: [...SHEETS_DATA.MINOR_SPUR].map(c => SHEETS_DATA.MINOR_SPUR_NAMES[c] || c).sort(),
     metroSplit: METRO.AM_SHEET_END,       // the Metro AM/PM split, which is not the berthing books' break

@@ -397,17 +397,8 @@ function generate(diags, prof, stabling, warn){
       mlAt[i] = ml;
     }
     const before = i => (i > 0 ? mlAt[i-1] : 0);
-    /* Where the DIAGRAM finishes, one answer for the whole day rather than
-       one per row: the berth, then which half of the day it gets there in.
-       The Metro sheet's ENDS column reads "GP PM", "SG AM". Worked out once
-       per diagram so the code lookup warns at most once about it. */
-    const lastStop = stops[stops.length-1];
-    const endT = lastStop.arr !== null ? lastStop.arr : lastStop.dep;
-    const endCode = codeFor(lastStop.loc, BERTH_CODE, warn, dlabel);
-    const dayEnd = endCode
-      ? endCode + (endT !== null && sortkey(endT) < AM_CUTOFF ? " AM" : " PM") : "";
     meta.set(dk, {rows, stops, stints, num:v.num, code:v.code, fleet:v.fleet,
-                  before, miles: ml, dayEnd});
+                  before, miles: ml});
     for (let si = 0; si < stints.length; si++){
       const [a,b] = stints[si];
       const origin = stops[a].loc;
@@ -513,7 +504,7 @@ function generate(diags, prof, stabling, warn){
     const sec = e.sec, grp = new Set(sections[sec]);
     const blocks = [];
     for (const {dk, si, ei} of e.units){
-      const {rows, stops, stints, num, code, fleet, before, miles, dayEnd} = meta.get(dk);
+      const {rows, stops, stints, num, code, fleet, before, miles} = meta.get(dk);
       const later = stints.slice(si+1).map(([a,]) => stops[a].loc);
       // E answers "where does it end up after this entry". An entry that comes
       // off the last berth ends wherever the diagram ends; an earlier entry
@@ -564,11 +555,23 @@ function generate(diags, prof, stabling, warn){
          total after its own leg, so both ends are read with `before`. */
       const mgFrom = before(stops[a].dep_idx !== null ? stops[a].dep_idx : stops[a].i0);
       const mgTo = before(stops[b].i0);
+      /* ENDS on the Metro sheet, this row's own and not the diagram's:
+         where the unit goes into a depot next - in before AM_CUTOFF is its
+         morning arrival, otherwise where it finishes the night. The same
+         rule as the weekday books (genius.js), off this book's own AM and
+         PM columns. */
+      let endsRow;
+      if (later.length === 0) endsRow = Dv ? Dv + " AM" : Ev ? Ev + " PM" : "";
+      else {
+        const nb = stops[stints[si+1][0]], nbT = nb.arr !== null ? nb.arr : nb.dep;
+        endsRow = Dv && nbT !== null && sortkey(nbT) < AM_CUTOFF ? Dv + " AM"
+                : Ev ? Ev + " PM" : "";
+      }
       blocks.push({dk, num, code, si, sa: a, sb: b,
                    pos: e.exit_fm.has(num) ? e.exit_fm.get(num) : 999,
                    D:Dv, E:Ev, att:attBefore, devents, bound_loc:stops[b].loc,
                    pax_after:paxAfter, later:later.length > 0,
-                   ends: dayEnd, miles,
+                   ends: endsRow, miles,
                    mg: (mgFrom !== null && mgTo !== null && mgTo >= mgFrom)
                        ? Math.round(mgTo - mgFrom) : undefined,
                    cls:prof.fleets[fleet]});

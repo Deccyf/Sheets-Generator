@@ -64,14 +64,16 @@ test("the Metro sheet reads by Position, lowest first", () => {
   /* Not the berthing books' order - those list the units the way they stand
      on the ground, front one first, which on the metro profile is highest
      Position first. Every formation on the operator's own workbook numbers
-     its POS column 1, 2, 3 straight down, so the sheet is sorted for it. */
+     its POS column 1, 2, 3 straight down, so the sheet is sorted for it.
+     Slade Green's sheet, which has no road headings, so the formation
+     starts straight under the column headings. */
   const entry = {
     time: 5 * 60 + 9, time_kind: "ecs", dest: "SEV", headcode: "5S08",
-    units: [{ diag: "435", code: "SG", pos: 3, ends: "GP PM", miles: 338 },
-            { diag: "203", code: "SG", pos: 1, ends: "GP PM", miles: 338 },
+    units: [{ diag: "435", code: "SG", pos: 3, ends: "GP AM", miles: 338 },
+            { diag: "203", code: "SG", pos: 1, ends: "SG AM", miles: 338 },
             { diag: "434", code: "SG", pos: 2, ends: "GP PM", miles: 338 }],
   };
-  const lay = M.layoutSection("GROVE PARK AM", [entry], "MON 03/08");
+  const lay = M.layoutSection("SLADE GREEN AM", [entry], "MON 03/08");
   const at = new Map();
   for (const c of lay.cells) at.set(c.r + "," + c.c, c.v);
   const col = c => [3, 4, 5].map(r => at.get(r + "," + c) || "");
@@ -82,8 +84,10 @@ test("the Metro sheet reads by Position, lowest first", () => {
   assert.deepEqual(Array.from(col(1)), ["5S08", "", ""], "TRAIN I.D. written once");
   assert.deepEqual(Array.from(col(2)), ["05+09", "", ""], "SIDINGS written once");
   assert.equal(at.get("4,4"), "", "DESTINATION written once");
-  // ENDS and MILES belong to the diagram, so every row of it carries them
-  assert.deepEqual(Array.from(col(15)), ["GP PM", "GP PM", "GP PM"], "ENDS on each");
+  // ENDS and MILES belong to each unit, so every row carries its own: a
+  // formation can hold one unit that goes back in before the afternoon
+  // and one that works on into the evening
+  assert.deepEqual(Array.from(col(15)), ["SG AM", "GP PM", "GP AM"], "ENDS on each");
   assert.deepEqual(Array.from(col(16)), ["338", "338", "338"], "MILES on each");
   // S belongs to the formation, so it too is written against every unit
   assert.deepEqual(Array.from(col(12)), ["N", "N", "N"],
@@ -107,7 +111,7 @@ test("the S column answers Y or N, and a lone unit is asked nothing", () => {
   const unit = (diag, pos) => ({ diag, code: "SG", pos, ends: "GP PM", miles: 100 });
   const entry = (time, headcode, flag, units) =>
     ({ time, time_kind: "ecs", dest: "SEV", headcode, flag, units });
-  const lay = M.layoutSection("GROVE PARK AM", [
+  const lay = M.layoutSection("SLADE GREEN AM", [
     entry(5 * 60, "5S01", "SPLITS", [unit("431", 1), unit("432", 2)]),
     entry(6 * 60, "5S02", "SPLITS PM", [unit("440", 1), unit("441", 2)]),
     entry(7 * 60, "5S03", "", [unit("450", 1), unit("451", 2)]),
@@ -139,11 +143,14 @@ test("the ROAD column carries the Dn / Up / Shed a working comes off", () => {
     units: [{ diag: "203", code: "SG", pos: 1, ends: "GP PM" },
             { diag: "204", code: "SG", pos: 2, ends: "GP PM" }],
   });
+  // read off the formation's own two rows, wherever its road's heading
+  // puts them on the sheet
   const roadOn = (sec, sheet) => {
     const lay = M.layoutSection(sec, [mk(sheet)], "MON 03/08", "03/08/26");
     const at = new Map();
     for (const c of lay.cells) at.set(c.r + "," + c.c, c.v);
-    return [at.get("3,8"), at.get("4,8")];
+    const top = lay.cells.find(c => c.c === 1 && c.v === "5S08").r;
+    return [at.get(top + ",8"), at.get((top + 1) + ",8")];
   };
   assert.deepEqual(Array.from(roadOn("GROVE PARK AM", "GROVE PARK UP C.H.S")),
     ["UPS", ""], "the up carriage holding sidings, written once on the top row");
@@ -161,6 +168,73 @@ test("the ROAD column carries the Dn / Up / Shed a working comes off", () => {
   // a platform departure is not off a road, and neither is anywhere else
   assert.equal(Array.from(roadOn("GROVE PARK AM", "GROVE PARK"))[0], "");
   assert.equal(Array.from(roadOn("DARTFORD", "DARTFORD SIDINGS"))[0], "");
+});
+
+test("Grove Park's sheets are in parts, a road to each: SHED, UPS, DOWNS, then the ends", () => {
+  /* The depot works its shed, its up sidings and its down sidings as three
+     jobs, and one list in time order had each of them picking its own trains
+     out of everybody's. Each AM and PM sheet is now in parts - SHED, UPS,
+     DOWNS - in time order inside each; the two extensions are a part of
+     their own after them, and a departure off no road (the platform) goes
+     last under OTHER rather than looking as if it came off the down
+     sidings above it. */
+  const N = built();
+  const M = N.SHEETS_METRO;
+  const mk = (hc, time, sheet, n) => ({
+    time, time_kind: "ecs", dest: "SEV", headcode: hc, pub: { sheet },
+    units: Array.from({ length: n || 1 },
+                      (_, i) => ({ diag: hc.slice(1), code: "SG", pos: i + 1 })),
+  });
+  const lay = M.layoutSection("GROVE PARK AM", [
+    mk("5D01", 5 * 60 + 10, "GROVE PARK DOWN CHS", 2),
+    mk("5U01", 5 * 60 + 20, "GROVE PARK UP C.H.S"),
+    mk("5S01", 5 * 60 + 30, "GROVE PARK C.S.D"),
+    mk("5C01", 5 * 60 + 40, "GROVE PARK DPT CTRY ED EXT"),
+    mk("5U02", 5 * 60 + 50, "GROVE PARK UP HEADSHUNT"),
+    mk("5S02", 6 * 60, "GROVE PARK C.S.D"),
+    mk("5P01", 6 * 60 + 5, "GROVE PARK"),
+    mk("5L01", 6 * 60 + 10, "GROVE PARK DPT LNDN ED EXT"),
+    mk("5D02", 6 * 60 + 15, "GROVE PARK DOWN CHS"),
+  ], "MON 03/08", "03/08/26");
+  const at = new Map();
+  for (const c of lay.cells) at.set(c.r + "," + c.c, c.v);
+  const col1 = [];
+  for (let r = 3; at.has(r + ",1"); r++) col1.push(at.get(r + ",1"));
+  assert.deepEqual(col1,
+    ["SHED", "5S01", "5S02",
+     "UPS", "5U01", "5U02",
+     "DOWNS", "5D01", "", "5D02",
+     "C/END & L/END", "5C01", "5L01",
+     "OTHER", "5P01"],
+    "the shed, the up sidings, the down sidings, the extensions, then the rest");
+  // each heading is a band across the whole sheet
+  const merges = Array.from(lay.merges);
+  for (const r of [3, 6, 9, 13, 16])
+    assert.ok(merges.includes("A" + r + ":P" + r), "row " + r + " spans the sheet");
+  // and goes over a page break with its part's first formation, never
+  // left on its own at the foot of a page
+  assert.deepEqual(Array.from(lay.opts.blockRows), [3, 5, 6, 8, 9, 12, 13, 15, 16]);
+  // the ROAD column still says which road, the extensions' part included
+  assert.equal(at.get("14,8"), "C/END");
+  assert.equal(at.get("15,8"), "L/END");
+
+  // a part is headed by the roads it holds
+  const only = M.layoutSection("GROVE PARK PM",
+    [mk("5C02", 17 * 60, "GROVE PARK DPT CTRY ED EXT")], "MON 03/08");
+  assert.equal(only.cells.find(c => c.r === 3 && c.c === 1).v, "C/END");
+  // the prints' names for the roads are the same roads
+  const prints = M.layoutSection("GROVE PARK AM",
+    [mk("5U03", 6 * 60, "Gvpuphs"), mk("5S03", 6 * 60 + 30, "G Pk Dep")], "MON 03/08");
+  assert.deepEqual(
+    [3, 4, 5, 6].map(r => (prints.cells.find(c => c.r === r && c.c === 1) || {}).v),
+    ["SHED", "5S03", "UPS", "5U03"]);
+
+  // Slade Green is not asked for it, and stays one list in time order
+  const sg = M.layoutSection("SLADE GREEN AM", [
+    mk("5S04", 6 * 60, "SLADE GREEN T&R.S.M.D"),
+    mk("5U04", 5 * 60, "SLADE GREEN UP C.H.S")], "MON 03/08");
+  assert.deepEqual(
+    [3, 4].map(r => sg.cells.find(c => c.r === r && c.c === 1).v), ["5U04", "5S04"]);
 });
 
 test("the AM and PM sheets split where the depot's own workbook splits them", () => {

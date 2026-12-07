@@ -16,7 +16,8 @@
 
    Grove Park and Slade Green get an AM and a PM sheet, which is how the real
    workbook splits them, and their ROAD column carries the Dn / Up / Shed the
-   working comes off. */
+   working comes off. Grove Park's two are in parts, a road to each: SHED,
+   UPS, DOWNS, then the two extensions. */
 "use strict";
 const SHEETS_METRO = (() => {
 const X = SHEETS_XLSX;
@@ -94,6 +95,35 @@ function roadOf(e) {
   const origin = (e.pub && e.pub.sheet) || "";
   return PRINT_ROAD[origin] || DEPOT_ROAD[String(origin).toUpperCase()] || "";
 }
+/* Grove Park's sheets are read road by road. The depot works its shed, its
+   up sidings and its down sidings as three jobs, and one list in time order
+   left each of them picking its own trains out of everybody's. So each AM
+   and PM sheet is in parts: the shed, then the up sidings, then the down
+   sidings, each under its own heading and in time order inside it. The
+   extensions at the two ends of the depot - its own C/END and L/END - come
+   after them as a part of their own, and a departure the tool cannot put on
+   a road at all (off the platform) comes last, under OTHER, rather than
+   being left to look as if it came off the down sidings above it. */
+const ROAD_PARTS = {
+  "GROVE PARK": [["SHED"], ["UPS"], ["DOWNS"], ["C/END", "L/END"]],
+};
+function partsFor(sec, sorted) {
+  const plan = ROAD_PARTS[sec];
+  if (!plan) return [{ label: "", entries: sorted }];
+  const parts = plan.map(roads => ({ roads, entries: [] }));
+  const other = { roads: null, entries: [] };
+  for (const e of sorted) {
+    const road = roadOf(e);
+    (parts.find(p => p.roads.includes(road)) || other).entries.push(e);
+  }
+  return parts.concat([other]).filter(p => p.entries.length).map(p => ({
+    // the part for the two extensions is headed by the ones it holds
+    label: p.roads
+      ? p.roads.filter(rd => p.entries.some(e => roadOf(e) === rd)).join(" & ")
+      : "OTHER",
+    entries: p.entries,
+  }));
+}
 
 /* looks: 1 = section title, 3 = centred body, 5 = right, 6 = bold centred */
 const HEAD_LOOK = 6, BODY_LOOK = 3, TITLE_LOOK = 1;
@@ -130,7 +160,8 @@ function layoutSection(name, entries, dateLbl, dateFull, days) {
   put(r, 13, dateLbl, 2);
   merges.push("A1:E1");
   rowHeights.set(r, 18); r++;
-  const head = headings(name.replace(/ (AM|PM)$/, ""));
+  const sec = name.replace(/ (AM|PM)$/, "");
+  const head = headings(sec);
   head.forEach((h, i) =>
     put(r, i + 1, h, HEAD_LOOK, [null, null, "medium", "medium"]));
   rowHeights.set(r, 18); r++;
@@ -141,53 +172,69 @@ function layoutSection(name, entries, dateLbl, dateFull, days) {
     return ka - kb;
   });
   const blockRows = [];
-  for (const e of sorted) {
-    const first = r;
-    // one formation is one unbreakable block on the paper
-    blockRows.push(first);
-    /* This sheet reads by POSITION, lowest first, which is not the berthing
-       books' order - they list the units the way they stand on the ground,
-       front one first. The operator's own workbook numbers the POS column
-       1, 2, 3 straight down every formation on it. */
-    const units = e.units.slice().sort((a, b) => {
-      const pa = finite(a.pos) ? +a.pos : 99, pb = finite(b.pos) ? +b.pos : 99;
-      return pa - pb || (a.diag < b.diag ? -1 : a.diag > b.diag ? 1 : 0);
-    });
-    units.forEach((u, i) => {
-      const lastOfEntry = i === units.length - 1;
-      const bot = lastOfEntry ? "thin" : null;
-      const col = (c, v, look, num) =>
-        put(r, c, v, look === undefined ? BODY_LOOK : look,
-            [c === 1 ? "medium" : "thin", c === NCOL ? "medium" : "thin", null, bot],
-            false, num);
-      // written once, against the top row of the formation
-      col(1, i === 0 ? (e.headcode || "") : "");
-      col(2, i === 0 ? fmtTime(e.time, e.time_kind) : "");
-      col(3, "");                                   // STATION / SIGNAL: by hand
-      col(4, i === 0 ? destName(e.dest) : "");
-      col(5, finite(u.pos) ? +u.pos : "", undefined, finite(u.pos));
-      col(6, (u.code || "") + u.diag);
-      col(7, u.unit || "");                         // the allocated unit
-      // ROAD: the depot road this working comes off, where the tool knows
-      // it; a platform departure and everywhere but the two depots stay
-      // blank for the depot to write in
-      col(8, i === 0 ? roadOf(e) : "");
-      col(9, "");                                   // COMMENTS: by hand
-      col(10, ""); col(11, "");                     // the two spares
-      /* S is the depot's SPLIT column: Y where this formation comes apart
-         again later today, N where it stays as one, written against every
-         unit of the formation the way the workbook writes it. A lone unit
-         has nothing to split and the workbook leaves its cell empty, so
-         this does too — an N there would be answering a question nobody
-         asked. Both SPLITS and SPLITS PM are a Y: the column asks whether
-         it splits, not when. */
-      col(12, units.length > 1 ? (e.flag ? "Y" : "N") : "");
-      col(13, ""); col(14, "");                     // R/T, L/S: by hand
-      col(15, u.ends || "");
-      col(16, finite(u.miles) ? Math.round(+u.miles) : "", 5, finite(u.miles));
-      rowHeights.set(r, 18);
-      r++;
-    });
+  for (const part of partsFor(sec, sorted)) {
+    /* A part's heading is a band across the whole sheet, ruled like the
+       column headings, and goes over the page with the part's first
+       formation rather than being left on its own at the foot of a page. */
+    let partRow = null;
+    if (part.label) {
+      partRow = r;
+      for (let c = 1; c <= NCOL; c++)
+        put(r, c, c === 1 ? part.label : "", TITLE_LOOK,
+            [c === 1 ? "medium" : null, c === NCOL ? "medium" : null, "medium", "thin"],
+            true);
+      merges.push("A" + r + ":P" + r);
+      rowHeights.set(r, 18); r++;
+    }
+    for (const e of part.entries) {
+      const first = r;
+      // one formation is one unbreakable block on the paper
+      blockRows.push(partRow !== null ? partRow : first);
+      partRow = null;
+      /* This sheet reads by POSITION, lowest first, which is not the berthing
+         books' order - they list the units the way they stand on the ground,
+         front one first. The operator's own workbook numbers the POS column
+         1, 2, 3 straight down every formation on it. */
+      const units = e.units.slice().sort((a, b) => {
+        const pa = finite(a.pos) ? +a.pos : 99, pb = finite(b.pos) ? +b.pos : 99;
+        return pa - pb || (a.diag < b.diag ? -1 : a.diag > b.diag ? 1 : 0);
+      });
+      units.forEach((u, i) => {
+        const lastOfEntry = i === units.length - 1;
+        const bot = lastOfEntry ? "thin" : null;
+        const col = (c, v, look, num) =>
+          put(r, c, v, look === undefined ? BODY_LOOK : look,
+              [c === 1 ? "medium" : "thin", c === NCOL ? "medium" : "thin", null, bot],
+              false, num);
+        // written once, against the top row of the formation
+        col(1, i === 0 ? (e.headcode || "") : "");
+        col(2, i === 0 ? fmtTime(e.time, e.time_kind) : "");
+        col(3, "");                                   // STATION / SIGNAL: by hand
+        col(4, i === 0 ? destName(e.dest) : "");
+        col(5, finite(u.pos) ? +u.pos : "", undefined, finite(u.pos));
+        col(6, (u.code || "") + u.diag);
+        col(7, u.unit || "");                         // the allocated unit
+        // ROAD: the depot road this working comes off, where the tool knows
+        // it; a platform departure and everywhere but the two depots stay
+        // blank for the depot to write in
+        col(8, i === 0 ? roadOf(e) : "");
+        col(9, "");                                   // COMMENTS: by hand
+        col(10, ""); col(11, "");                     // the two spares
+        /* S is the depot's SPLIT column: Y where this formation comes apart
+           again later today, N where it stays as one, written against every
+           unit of the formation the way the workbook writes it. A lone unit
+           has nothing to split and the workbook leaves its cell empty, so
+           this does too — an N there would be answering a question nobody
+           asked. Both SPLITS and SPLITS PM are a Y: the column asks whether
+           it splits, not when. */
+        col(12, units.length > 1 ? (e.flag ? "Y" : "N") : "");
+        col(13, ""); col(14, "");                     // R/T, L/S: by hand
+        col(15, u.ends || "");
+        col(16, finite(u.miles) ? Math.round(+u.miles) : "", 5, finite(u.miles));
+        rowHeights.set(r, 18);
+        r++;
+      });
+    }
   }
   /* The block every sheet in the real workbook ends with: a blank row, the
      issue date with room for a name and a signature beside it, and the line

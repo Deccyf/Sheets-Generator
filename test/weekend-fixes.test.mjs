@@ -413,16 +413,24 @@ test("the weekend builds the depot's own Metro and 395 documents", () => {
   /* ROAD off the prints' own name for the road - "G Pk DnSd" is the down
      carriage holding sidings, which the depot writes DOWNS. S because the
      pair comes apart: 601 finishes in the depot, 602 on the up sidings.
-     MILES is the diagram's day total, out of column 7. */
-  assert.deepEqual(Array.from(row(3)),
-    ["5C01", "05+50", "1", "GN601", "DOWNS", "Y", "GP PM", "56"]);
+     ENDS is the row's own: both go back into the up sidings after the
+     morning peak, so this morning row reads GPU AM for each - not, as it
+     did when ENDS was the whole diagram's, GP PM for 601. MILES is the
+     diagram's day total, out of column 7. The sheet is grouped by road,
+     so row 3 is the DOWNS heading and the formation follows it. */
+  assert.equal(at.get("3,1"), "DOWNS", "the down sidings' part of the sheet");
   assert.deepEqual(Array.from(row(4)),
+    ["5C01", "05+50", "1", "GN601", "DOWNS", "Y", "GPU AM", "56"]);
+  assert.deepEqual(Array.from(row(5)),
     ["", "", "2", "GN602", "", "Y", "GPU AM", "28"]);
-  // …and the afternoon re-departure comes off the UP sidings
+  // …and the afternoon re-departure comes off the UP sidings, and ends the
+  // night in the depot
   const pm = new Map();
   for (const c of metro.sheets[1].layout.cells) pm.set(c.r + "," + c.c, String(c.v || ""));
-  assert.equal(pm.get("3,8"), "UPS", "the prints' G Pk UpSd is the depot's UPS");
-  assert.equal(pm.get("3,2"), "16+20", "timed off the move off the road");
+  assert.equal(pm.get("3,1"), "UPS", "under the up sidings' heading");
+  assert.equal(pm.get("4,8"), "UPS", "the prints' G Pk UpSd is the depot's UPS");
+  assert.equal(pm.get("4,2"), "16+20", "timed off the move off the road");
+  assert.equal(pm.get("4,15"), "GP PM", "in the depot for the night");
 });
 
 test("the weekend 395 book is the allocations sheet, mileage and all", () => {
@@ -518,9 +526,10 @@ test("a unit that turns round inside its section is listed the way up it leaves"
   };
   const diagRow = n => Array.from(page.cells)
     .filter(c => c.c === 6 && String(c.v) === n).map(c => c.r)[0];
-  assert.equal(at(3, 1), "5H76", "the row is the 5H76");
-  assert.equal(at(3, 2), "10+09", "timed off the first move out of the shed");
-  assert.equal(at(3, 4), "TUNBRIDGE WELLS",
+  assert.equal(at(3, 1), "SHED", "under the shed's heading");
+  assert.equal(at(4, 1), "5H76", "the row is the 5H76");
+  assert.equal(at(4, 2), "10+09", "timed off the first move out of the shed");
+  assert.equal(at(4, 4), "TUNBRIDGE WELLS",
     "and still bound where the service it forms goes, not where it turns");
   assert.equal(at(diagRow("SG417"), 5), "1", "417 leads at 10+09");
   assert.equal(at(diagRow("SG418"), 5), "2", "418 is second at 10+09");

@@ -321,6 +321,11 @@ const SHEETS_RULES = (() => {
         { p: "Grove Park and Slade Green get an AM sheet and a PM sheet, " +
              "split at " + hhmm(env.metroSplit || 600) + ", the way the " +
              "hand-kept workbook splits them." },
+        { p: "Grove Park's two sheets are in parts, a road to each: SHED, " +
+             "then UPS, then DOWNS, each under its own heading and in time " +
+             "order inside it. The two extensions, C/END and L/END, come " +
+             "after them as a part of their own, and anything that does not " +
+             "come off a road — off the platform — goes last, under OTHER." },
         { p: "Reading a line from left to right:" },
         { table: { head: ["Column", "What it holds"], rows: [
           ["TRAIN I.D.", "The headcode, written once against the top line of " +
@@ -335,7 +340,9 @@ const SHEETS_RULES = (() => {
           ["DIAG", "The day's work the unit is booked to, with its code."],
           ["FORMATION", "The unit number where the plan names one."],
           ["ROAD, or PLATFORM at a terminus",
-           "Left ruled and empty, to write in."],
+           "At Grove Park and Slade Green, the road the working comes off, " +
+           "in the depot's own words: SHED, UPS, DOWNS, C/END, L/END. " +
+           "Everywhere else it is left ruled and empty, to write in."],
           ["COMMENTS", "Left ruled and empty, to write in."],
           ["S", "Whether this formation splits: Y where the units come " +
            "apart again later today, N where they stay as one. It is " +
@@ -343,8 +350,12 @@ const SHEETS_RULES = (() => {
            "nothing to split, and its cell is left empty — which is how the " +
            "depot's own workbook keeps it."],
           ["R/T, L/S", "Left ruled and empty, to write in."],
-          ["ENDS", "Where the diagram finishes, and which half of the day it " +
-           "finishes in — GP PM, SG AM."],
+          ["ENDS", "Each line's own: where that unit goes into a depot " +
+           "next. Back in before " + hhmm(env.amCutoff || 840) + " is its " +
+           "morning arrival — GP AM. Otherwise it is where the unit " +
+           "finishes the night — SG PM. A unit that comes back in after the " +
+           "morning peak and goes out again for the evening reads AM on its " +
+           "morning line and PM on its evening one."],
           ["MILES", "What the diagram runs, out of the Diagram Detail export. " +
            "A report saved as a PDF carries no mileage and the cell stays " +
            "empty."],

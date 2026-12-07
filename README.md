@@ -77,7 +77,7 @@ them, in a fixed order, into the two HTML files.
 | `src/rulebook.js` — `SHEETS_RULEBOOK` | The day-shape constants (`DAY_ROLL`, `PM_BREAK`, `RUN_ROUND`, `AM_CUTOFF`, and `BERTH_STAY`, the stand a turnround siding needs before a call there is a berthing) and the stop-collapsing walk both engines share. |
 | `src/xlsx.js` — `SHEETS_XLSX` | The one xlsx writer (hand-built SpreadsheetML, multi-sheet, zipped with fflate), the weekday book layout, the print planner, and the one preview renderer. |
 | `src/stockreq.js` — `SHEETS_STOCKREQ` | The Kent Coast stock requirements form: the depot's blank workbook, its styleSheet carried verbatim, filled from the day's plan. |
-| `src/metro.js` — `SHEETS_METRO` | The Metro book in the depot's own format: a worksheet per location, landscape, fourteen columns. |
+| `src/metro.js` — `SHEETS_METRO` | The Metro book in the depot's own format: a worksheet per location, landscape, sixteen columns; Grove Park's AM and PM sheets in parts by road. |
 | `src/hs-skin.js`, `src/hs.js` — `SHEETS_HS_SKIN`, `SHEETS_HS` | The Class 395 Allocations Sheet: the depot's own style records (generated from their workbook by `tools/make-hs-skin.py`, not in the repo) and the sheet built with them. |
 | `src/engine.js` — `SheetsEngine` | The weekend pipeline: diagram parsing, generation, reissue merge, the updated-prints splice, the report; and the base diagrams' week (`runWeek`), with several day files pooled into one timetable (`mergeDocs`), what kind of prints a file is (`printsKind`), and the classes each book carries. |
 | `src/genius.js` — `GENIUS` | The weekday pipeline: PDF text extraction, Summary/Detail parsing for the Genius PDF and CSV exports and the Integrale CSVs, and the house rulebook applied to whichever arrives. |
@@ -345,7 +345,14 @@ a PM worksheet each, split at `AM_SHEET_END` — ten in the morning, read off
 that workbook, where the AM sheets end 07+23 and the PM sheets open 13+12 —
 and their ROAD column carries the road the working comes off in the depot's
 own words (DOWNS, UPS, SHED, C/END, L/END), from `DEPOT_ROAD` in
-`src/data.js`. The weekday **High Speed** book is the
+`src/data.js`. Grove Park's two are in parts by road — SHED, UPS, DOWNS,
+then C/END and L/END together, then OTHER for anything off no road — each
+under a full-width heading that `blockRows` keeps on the page with its first
+formation (`ROAD_PARTS` in `src/metro.js`). ENDS is each line's own, not the
+diagram's: where the unit goes into a depot next, AM when it is back in
+before `AM_CUTOFF` (14:00), otherwise where it finishes the night, PM — the
+berthing books' D and E columns written the depot's way (`endsRow` in
+`src/genius.js`, and the same in `src/engine.js` for the weekend). The weekday **High Speed** book is the
 Class 395 Allocations Sheet: a worksheet per day, a block per depot, last
 night's arrivals beside today's allocations, in the sheet's own style
 records, drop-downs, the October tab's top - the service-trains table with

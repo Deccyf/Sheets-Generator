@@ -793,6 +793,20 @@ const GENIUS = (() => {
               (prof.firstDepAll || lb.arr === null ||
                dayT(lb.arr) >= AM_CUTOFF)) D = "";
         }
+        /* ENDS on the Metro sheet is this row's, not the diagram's: where
+           the unit goes into a depot next. In before AM_CUTOFF is its morning
+           arrival (GP AM); otherwise it reads where the unit finishes the
+           night (SG PM) - the AM and PM columns of the berthing books, put
+           the depot's way. Read off the whole diagram, a unit that came back
+           in after the morning peak and went out again for the evening read
+           PM on every row, and the Metro sheets showed nothing but PM. */
+        let endsRow;
+        if (later.length === 0) endsRow = D ? D + " AM" : E ? E + " PM" : "";
+        else {
+          const nb = later[0], nbT = nb.arr !== null ? nb.arr : nb.dep;
+          endsRow = D && nbT !== null && dayT(nbT) < AM_CUTOFF ? D + " AM"
+                  : E ? E + " PM" : "";
+        }
         let paxAfter = false;
         for (let i = u.exitIdx + 1; i < stops.length; i++) {
           const s = stops[i];
@@ -807,15 +821,6 @@ const GENIUS = (() => {
           for (let k = sa; k <= sb; k++) if (stops[k].act === "#") return true;
           return false;
         })();
-        /* Where the DIAGRAM ends, which is one answer for the whole day
-           rather than one per row: the Metro sheet's ENDS column reads
-           "GP PM" or "SG AM" - the berth, then which half of the day it
-           finishes in. */
-        const endT = lastStop.arr !== null ? lastStop.arr : lastStop.dep;
-        const endCode = bcode(locName(lastStop), warn, u.diag);
-        const dayEnd = endCode
-          ? endCode + (endT !== null && dayT(endT) < AM_CUTOFF ? " AM" : " PM")
-          : "";
         /* The allocation sheet's MG is per WORKING, not per day: AZ623 is
            143 miles on its 09+54 row and 182 on its 16+26 one. The stint's
            span in running miles gives exactly that. */
@@ -871,7 +876,7 @@ const GENIUS = (() => {
           }
         }
         const blk = { diag: u.diag, si: u.si, exitIdx: u.exitIdx,
-                      dayEnd, miles, mg, hl, turn,
+                      endsRow, miles, mg, hl, turn,
                       /* the stint's first and last stop, as indices into
                          stopsOf() of the diagram's Detail: the High Speed
                          allocations sheet reads where this part of the day
@@ -1397,10 +1402,10 @@ const GENIUS = (() => {
                       diag: x.diag.slice(2), end: x.end,
                       /* the Metro sheet's own columns: it prints the diagram
                          with its two-letter code, the Position as a column of
-                         its own, where the diagram ends and how far it runs.
-                         The berthing books use none of them. */
+                         its own, where the unit goes in next (ENDS) and how
+                         far it runs. The berthing books use none of them. */
                       code: x.diag.slice(0, 2), pos: x.pos,
-                      ends: x.dayEnd || "", miles: x.miles };
+                      ends: x.endsRow || "", miles: x.miles };
           if (x.mg != null) u.mg = x.mg;
           if (x.hl != null) u.hl = x.hl;
           if (x.sa != null) { u.sa = x.sa; u.sb = x.sb; }
