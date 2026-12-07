@@ -537,7 +537,9 @@
       <li><b>The Diagram Summary</b> Optional. Add it so a 3-car in a train of
         three or more units can be called <em>wrong end</em> or
         <em>intermediate</em>. Without it, those are left on the Review list
-        for you to check.</li>
+        for you to check. <b>On the Metro, always add it</b>: it is the only
+        report that says which fleet each diagram is booked for, and the
+        Metro list names the whole train.</li>
     </ul>
 
     <p class="mustdo"><b>Mainline &amp; Metro only</b>For the Mainline and
@@ -549,7 +551,8 @@
         <span class="berth-txt">
           <strong>Drop the Operating Report &amp; Diagram Detail here</strong>
           <span>PDF or CSV · both for the same day · add the Diagram Summary
-            to place 3-cars in longer trains · or click to choose</span>
+            to place 3-cars in longer trains, and on the Metro to name the
+            whole train · or click to choose</span>
         </span>
       </span>
     </button>
@@ -580,7 +583,7 @@
       </div>
       <div class="paste-pair">
         <label class="paste-fld">
-          <span>Diagram Summary <em>optional — places 3-cars in longer trains</em></span>
+          <span>Diagram Summary <em>optional — places 3-cars; on the Metro, names the whole train</em></span>
           <textarea id="svpaste_sum" rows="6" spellcheck="false" wrap="off"
             placeholder="Paste the Diagram Summary here, if you have it"></textarea>
         </label>
@@ -722,10 +725,26 @@
         <p><b>Left out.</b> Shunts inside the Ashford and Grove Park depot
           fences. And when both reports were produced between 08 00 and 16 00,
           a diagram that has finished by 16 00.</p>
-        <p><b>The Diagram Summary.</b> Optional, and one column of it is
-          read: <code>POS</code>, the only place a diagram&rsquo;s place in
-          its formation is written down. Without it a formation of three
-          cannot be placed, and the pair is named on the Review list.</p>
+        <p><b>The Metro.</b> A Metro line names the whole train, used V
+          booked, cars and class with a dot: <code>5.707 V 4.465</code> for
+          a 707 on a 465 diagram, <code>4.465 + 2 x 466 V 8.465</code> for a
+          465 and two 466s where two 465s were booked. A lone 466 is just
+          <code>466</code>; two or more are <code>2 x 466</code>. A 466 and
+          a 465 on each other&rsquo;s diagrams is <code>2 CAR WRONG
+          END</code>, or <code>2 CAR INTER VICE END</code> where the 466 has
+          landed in the middle. A 465 where two 466s were booked is
+          <code>4 V 2+2</code>, and the other way round <code>2+2 V
+          4</code>, when that is the whole train; the 466 diagram left
+          without a unit is then not a shortage. A 465/9 on a plain 465
+          diagram is not listed.</p>
+        <p><b>The Diagram Summary.</b> Optional, and two columns of it are
+          read. <code>POS</code> is the only place a diagram&rsquo;s place
+          in its formation is written down: without it a formation of three
+          cannot be placed, and the pair is named on the Review list.
+          <code>FLEET</code> is the only place a Metro diagram that is as
+          booked says what it is booked for: without it a Metro train is
+          written from the diagrams on the Operating Report only, and the
+          Review list asks for the Summary.</p>
         <p>The place codes here are the <b>roads</b>, not the
           berthing books&rsquo; station codes — <code>AFDS</code>,
           <code>AFUS</code>, <code>DVPS</code>, <code>GPUS</code> — because a

@@ -572,7 +572,7 @@
     </div>
     <div class="lineup" id="lineup" aria-hidden="true"></div>
     <div class="mast-meta">
-      <span class="ver">Version <b>3.35.0</b> · 7 December 2026</span>
+      <span class="ver">Version <b>3.36.0</b> · 7 December 2026</span>
     </div>
   </header>
 
@@ -1080,7 +1080,9 @@
       <li><b>The Diagram Summary</b> Optional. Add it so a 3-car in a train of
         three or more units can be called <em>wrong end</em> or
         <em>intermediate</em>. Without it, those are left on the Review list
-        for you to check.</li>
+        for you to check. <b>On the Metro, always add it</b>: it is the only
+        report that says which fleet each diagram is booked for, and the
+        Metro list names the whole train.</li>
     </ul>
 
     <p class="mustdo"><b>Mainline &amp; Metro only</b>For the Mainline and
@@ -1092,7 +1094,8 @@
         <span class="berth-txt">
           <strong>Drop the Operating Report &amp; Diagram Detail here</strong>
           <span>PDF or CSV · both for the same day · add the Diagram Summary
-            to place 3-cars in longer trains · or click to choose</span>
+            to place 3-cars in longer trains, and on the Metro to name the
+            whole train · or click to choose</span>
         </span>
       </span>
     </button>
@@ -1123,7 +1126,7 @@
       </div>
       <div class="paste-pair">
         <label class="paste-fld">
-          <span>Diagram Summary <em>optional — places 3-cars in longer trains</em></span>
+          <span>Diagram Summary <em>optional — places 3-cars; on the Metro, names the whole train</em></span>
           <textarea id="svpaste_sum" rows="6" spellcheck="false" wrap="off"
             placeholder="Paste the Diagram Summary here, if you have it"></textarea>
         </label>
@@ -1265,10 +1268,26 @@
         <p><b>Left out.</b> Shunts inside the Ashford and Grove Park depot
           fences. And when both reports were produced between 08 00 and 16 00,
           a diagram that has finished by 16 00.</p>
-        <p><b>The Diagram Summary.</b> Optional, and one column of it is
-          read: <code>POS</code>, the only place a diagram&rsquo;s place in
-          its formation is written down. Without it a formation of three
-          cannot be placed, and the pair is named on the Review list.</p>
+        <p><b>The Metro.</b> A Metro line names the whole train, used V
+          booked, cars and class with a dot: <code>5.707 V 4.465</code> for
+          a 707 on a 465 diagram, <code>4.465 + 2 x 466 V 8.465</code> for a
+          465 and two 466s where two 465s were booked. A lone 466 is just
+          <code>466</code>; two or more are <code>2 x 466</code>. A 466 and
+          a 465 on each other&rsquo;s diagrams is <code>2 CAR WRONG
+          END</code>, or <code>2 CAR INTER VICE END</code> where the 466 has
+          landed in the middle. A 465 where two 466s were booked is
+          <code>4 V 2+2</code>, and the other way round <code>2+2 V
+          4</code>, when that is the whole train; the 466 diagram left
+          without a unit is then not a shortage. A 465/9 on a plain 465
+          diagram is not listed.</p>
+        <p><b>The Diagram Summary.</b> Optional, and two columns of it are
+          read. <code>POS</code> is the only place a diagram&rsquo;s place
+          in its formation is written down: without it a formation of three
+          cannot be placed, and the pair is named on the Review list.
+          <code>FLEET</code> is the only place a Metro diagram that is as
+          booked says what it is booked for: without it a Metro train is
+          written from the diagrams on the Operating Report only, and the
+          Review list asks for the Summary.</p>
         <p>The place codes here are the <b>roads</b>, not the
           berthing books&rsquo; station codes — <code>AFDS</code>,
           <code>AFUS</code>, <code>DVPS</code>, <code>GPUS</code> — because a
@@ -1902,7 +1921,7 @@
       for themselves is named there, nothing is quietly guessed at.</p>
     <p class="smallprint">Everything runs inside this one file, in the
       browser, on this computer: no report, print or sheet leaves it, and it
-      works without an internet connection. Version 3.35.0
+      works without an internet connection. Version 3.36.0
       &middot; 7 December 2026. If something looks wrong, check you have the
       newest copy before reporting it — an old copy keeps working, and keeps
       its old mistakes.</p>
@@ -10652,6 +10671,11 @@ const ABBR = {
      went unnoticed for as long as those were being missed - the list said
      "??? - TON" for RM020 and RM021 on the Saturday 19/09 report. */
   TUNWELL:"TBW", PKWD:"PDW",
+  /* The Metro's two depots, the way the list already names Grove Park's
+     roads: the depot is its own two letters, and its up sidings take US.
+     The headshunts and the extensions are inside the depot fence. */
+  SLADEGD:"SG", SLADGEH:"SG", SLADGUS:"SGUS",
+  GRVPUHS:"GPUS", GRVPDCE:"GP", GRVPDLE:"GP",
   /* Stations, by CRS code. Most stations need no line here - they are named
      off the station table, see stationCrs() - but these are spelt in Genius
      too differently from the table for that to find them. */
@@ -10701,8 +10725,10 @@ function masterKey(code) {
 }
 function isIgnoredShuntCodes(a,b) {
   const ash = new Set(["ASHFDNS","ASHFUPS","ASHFEBS"]);
-  const gp = new Set(["GRVPCSD","GRVPKUS","GRVPKDS","GRVPDCE"]);
-  return (ash.has(a) && ash.has(b)) || (gp.has(a) && gp.has(b));
+  const gp = new Set(["GRVPCSD","GRVPKUS","GRVPKDS","GRVPDCE","GRVPDLE","GRVPUHS"]);
+  // and the Metro's own depot: a move inside the Slade Green fence is a shunt
+  const sg = new Set(["SLADEGD","SLADGUS","SLADGEH"]);
+  return (ash.has(a) && ash.has(b)) || (gp.has(a) && gp.has(b)) || (sg.has(a) && sg.has(b));
 }
 function isRamsgateArea(code) { return /^RAM/.test(code||""); }
 
@@ -10716,19 +10742,42 @@ function plannedFamily(diag, planned) {
   if (/^377\/\d$/.test(planned||"")) return "377";
   return null;
 }
-function plannedClass(diag, planned) { return /^GT\d{3}$/.test(diag) || /^377\//.test(planned||"") ? "377" : "375"; }
-function plannedLength(diag, planned) { return plannedFamily(diag,planned)==="3" ? 3 : 4; }
+/* ---------- the Metro fleet ----------
+   The Networkers come in two lengths that couple to each other, the 4-car
+   465 and the 2-car 466; the 707s and the 376s are 5-cars that couple to
+   neither. Only the class is read, never the sub-class: the Metro list does
+   not report a 465/9 on a plain 465 diagram, or the other way round, the
+   way the Mainline one reports a 375/9 - a 465 is a 465 to it. */
+const METRO_CARS = { "465": 4, "466": 2, "707": 5, "376": 5 };
+function metroClass(v) {
+  const m = /^(465|466|707|376)(?:\/\d|\d{3})$/.exec(String(v || "").trim());
+  return m ? m[1] : null;
+}
+function plannedClass(diag, planned) {
+  const mc = metroClass(planned);
+  if (mc) return mc;
+  return /^GT\d{3}$/.test(diag) || /^377\//.test(planned||"") ? "377" : "375";
+}
+function plannedLength(diag, planned) {
+  const mc = metroClass(planned);
+  if (mc) return METRO_CARS[mc];
+  return plannedFamily(diag,planned)==="3" ? 3 : 4;
+}
 function resourceInfo(resource) {
   const v=String(resource||"");
   let m=/^375([36789])\d\d$/.exec(v);
   if (m) { const d=m[1]; return { cls:"375", family:d==="3"?"3":d==="9"?"9":"N", length:d==="3"?3:4 }; }
   if (/^377\d{3}$/.test(v)) return { cls:"377", family:"377", length:4 };
+  const mc = /^\d{6}$/.test(v) ? metroClass(v) : null;
+  if (mc) return { cls:mc, family:mc, length:METRO_CARS[mc] };
   return null;
 }
 
 // ---------- Operating Report ----------
-const ALLOC_RE = /^(?:375\/[36789]|377\/\d)$/;
-const RES_RE = /^(?:375[36789]\d\d|377\d{3})$/;
+const ALLOC_RE = /^(?:375\/[36789]|377\/\d|46[56]\/\d|707\/\d|376\/\d)$/;
+const RES_RE = /^(?:375[36789]\d\d|377\d{3}|46[56]\d{3}|707\d{3}|376\d{3})$/;
+/* RM and GT are the Mainline's diagrams, SG the Metro's. */
+const OP_DIAG = /^(?:RM|GT|SG)\d{3}$/;
 /* The clock, the lengths and the fleets a row implies. Both readers below
    end here, so the two shapes of the same report cannot drift apart. */
 function finishOpRow(row) {
@@ -10785,9 +10834,9 @@ function parseOperating(txt) {
   const reportTime = tm ? clockMins(tm[1]) : null;
   for (const raw of txt.split("\n")) {
     const l=raw.trim();
-    if (!/^(?:RM|GT)\d{3}\b/.test(l)) continue;
+    if (!/^(?:RM|GT|SG)\d{3}\b/.test(l)) continue;
     const t=l.split(/\s{2,}/).filter(Boolean);
-    if (t.length < 10 || !/^(?:RM|GT)\d{3}$/.test(t[0]) || !TM.test(t[3]||"") || !TM.test(t[4]||"")) continue;
+    if (t.length < 10 || !OP_DIAG.test(t[0]) || !TM.test(t[3]||"") || !TM.test(t[4]||"")) continue;
     const row={diag:t[0],date:t[1],from:t[2],dep:t[3],arr:t[4],to:t[5],trainid:t[6],depot:t[7],planned:t[8],allocated:null,resource:null,owning:null,discrepancy:""};
     let i=9;
     if (ALLOC_RE.test(t[i]||"")) row.allocated=t[i++];
@@ -10824,7 +10873,7 @@ function parseOperatingCsv(text) {
     if (d.length < OP_COLS.length) continue;
     const row = {};
     OP_COLS.forEach((k, i) => { row[k] = d[i]; });
-    if (!/^(?:RM|GT)\d{3}$/.test(row.diag) || !TM.test(row.dep) || !TM.test(row.arr))
+    if (!OP_DIAG.test(row.diag) || !TM.test(row.dep) || !TM.test(row.arr))
       continue;
     if (!ALLOC_RE.test(row.allocated)) row.allocated = null;
     if (!RES_RE.test(row.resource)) row.resource = null;
@@ -11086,13 +11135,20 @@ function statusOrder(a,b){
   if(a==="CANCELLED")return -1;if(b==="CANCELLED")return 1;
   const aa=parseInt(a,10)||999, bb=parseInt(b,10)||999; return aa-bb;
 }
-function formationDetails(diag, startIndex, endIndex, detail, legsStruct, occStruct, byOp, win, reviews, missing) {
+/* statusFor, where given, says what the train is on one leg instead of the
+   Mainline's car count - the Metro writes the whole train - and null where
+   it is the train that was booked; order sorts those. */
+function formationDetails(diag, startIndex, endIndex, detail, legsStruct, occStruct, byOp, win, reviews, missing, statusFor, order) {
   const legs=(legsStruct.by.get(diag)||[]).filter(l=>l.rowIndex>=startIndex && l.nextIndex<=endIndex);
   const raw=[];
   for(const leg of legs){
-    const f=formationForLeg(leg,legsStruct.all,byOp,win,missing);
-    const status=f.actual===0?"CANCELLED":`${f.actual} V ${f.expected}`;
-    if(f.actual===f.expected) continue;
+    let status;
+    if(statusFor){ status=statusFor(leg); if(status===null) continue; }
+    else {
+      const f=formationForLeg(leg,legsStruct.all,byOp,win,missing);
+      status=f.actual===0?"CANCELLED":`${f.actual} V ${f.expected}`;
+      if(f.actual===f.expected) continue;
+    }
     // Always ignore the local depot shunts the rules say are not useful on the sheet.
     if(isIgnoredShuntCodes(leg.from,leg.to)) continue;
     const prev=raw[raw.length-1];
@@ -11109,8 +11165,302 @@ function formationDetails(diag, startIndex, endIndex, detail, legsStruct, occStr
     if(!groups.has(seg.status))groups.set(seg.status,[]);
     if(!groups.get(seg.status).some(x=>x.text===d.text)) groups.get(seg.status).push(d);
   }
-  const statuses=[...groups.keys()].sort(statusOrder);
+  const statuses=[...groups.keys()].sort(order||statusOrder);
   return statuses.map(status=>({status, services:groups.get(status).sort((a,b)=>a.dep-b.dep)}));
+}
+
+/* ---------- the Metro train ----------
+   A Metro line names the whole train, the way the Metro controllers write
+   it and the way the Mainline list already writes a 375: cars and class
+   with a dot - 8.465, 5.707 - each fleet in the train after the other, 465s
+   first. The 2-car 466s are counted rather than added up: a lone one is
+   just 466, two are 2 x 466. So a 465 and two 466s are 4.465 + 2 x 466,
+   and the two 465s they stand in for are 8.465. */
+const TRAIN_ORDER = ["465", "466", "707", "376"];
+function writeTrain(units) {
+  const by = new Map();
+  for (const u of units) by.set(u.cls, (by.get(u.cls) || []).concat([u]));
+  const rank = c => { const i = TRAIN_ORDER.indexOf(c); return i < 0 ? 99 : i; };
+  return [...by.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(c => {
+    const us = by.get(c);
+    if (c === "466") return us.length === 1 ? "466" : us.length + " x 466";
+    return us.reduce((s, u) => s + u.length, 0) + "." + c;
+  }).join(" + ");
+}
+const carsOf = units => units.reduce((s, u) => s + u.length, 0);
+const unitOf = cls => ({ cls, length: METRO_CARS[cls] });
+/* The cars a status says the train runs with - its used side - for putting
+   the FOLLOWING lines in order, shortest first, the way the Mainline's
+   are. */
+function usedCars(status) {
+  let n = 0;
+  for (const part of String(status).split(" V ")[0].split(" + ")) {
+    let m;
+    if (part === "2+2" || part === "466") n += part === "466" ? 2 : 4;
+    else if ((m = /^(\d+) x 466$/.exec(part))) n += 2 * +m[1];
+    else if ((m = /^(\d+)(?:\.\d{3})?$/.exec(part))) n += +m[1];
+  }
+  return n;
+}
+function metroOrder(a, b) {
+  const rank = s => s === "CANCELLED" ? -2 : s === "" ? -1 : usedCars(s);
+  return rank(a) - rank(b) || a.localeCompare(b);
+}
+/* Everything on one Metro working: what each diagram on it was booked as
+   and what it is carrying, for the whole train. The Operating Report lists
+   only the diagrams with something wrong, so the rest are as booked - and
+   which fleet THAT is, only the Diagram Summary says (fleetAt). A diagram
+   neither report names is left out of both sides, and the train is not
+   `whole`. isMissing says which Not allocated rows count as a unit not
+   there: the Mainline's own rule, the window, unless told otherwise. */
+function metroFormation(leg, legsAll, byOp, isMissing, fleetAt) {
+  const participants = unique(legsAll.filter(x => x.key === leg.key).map(x => x.diag));
+  const used = [], booked = [], unknown = [];
+  const clock = ((leg.dep % 1440) + 1440) % 1440;
+  for (const d of participants) {
+    const rs = byOp.get(d) || [];
+    const p = metroClass((rs.find(r => r.planned) || {}).planned) ||
+              metroClass(fleetAt ? fleetAt(d, leg.dep) : null);
+    if (!p) { unknown.push(d); continue; }
+    booked.push(unitOf(p));
+    /* the row for this very working, and only failing that one that spans
+       it: the row arriving as this one leaves covers the same minute */
+    const exact = rs.filter(r => r.depMin === clock && r.from === leg.from);
+    const cover = exact.length ? exact : rs.filter(r => opRowCovers(r, leg.dep));
+    const res = unique(cover.filter(r => r.resource).map(r => r.resource));
+    if (res.length) {
+      for (const v of res) { const i = resourceInfo(v); used.push(i ? { cls: i.cls, length: i.length } : unitOf(p)); }
+      continue;
+    }
+    const na = cover.find(r => /Not allocated/i.test(r.discrepancy || ""));
+    if (na && isMissing(na)) continue;
+    used.push(unitOf(p));
+  }
+  return { participants, used, booked, unknown, whole: !unknown.length };
+}
+/* What a Metro train is against what was booked, as a heading or one
+   FOLLOWING line; null where it is the train that was booked. A lone 465
+   for a pair of 466s, or the other way round, is the depot's shorthand -
+   4 V 2+2, 2+2 V 4 - but only where that IS the whole train; in a longer
+   one the whole train is written, 4.465 + 2 x 466 V 8.465. A train the
+   reports cannot name whole is written from the diagrams they do name, and
+   never in the shorthand; where that leaves nothing on the used side there
+   is nothing to write, and the status is "" - the line still says which
+   services, under a plain FOLLOWING. */
+function metroStatus(f) {
+  const u = writeTrain(f.used), b = writeTrain(f.booked);
+  if (u === b) return null;
+  if (!f.used.length) return f.whole ? "CANCELLED" : "";
+  if (f.whole && u === "4.465" && b === "2 x 466") return "4 V 2+2";
+  if (f.whole && u === "2 x 466" && b === "4.465") return "2+2 V 4";
+  return u + " V " + b;
+}
+/* the Detail's leg for one Operating Report row: its own working, by
+   headcode and the minute it leaves */
+function legForRow(r, legsStruct) {
+  return (legsStruct.by.get(r.diag) || []).find(l =>
+    l.hcFull === r.trainid && (((l.dep % 1440) + 1440) % 1440) === r.depMin) || null;
+}
+/* Everything coupled to a working: the diagrams whose own itinerary has a
+   leg leaving at that minute under that headcode. */
+function formationOnRow(row, legsAll) {
+  const out = new Set();
+  for (const l of legsAll)
+    if (l.hcFull === row.trainid && (((l.dep % 1440) + 1440) % 1440) === row.depMin) out.add(l.diag);
+  return out;
+}
+
+/* ---------- the Metro's swaps ----------
+   Every car of the train is there - the train is the length it was booked -
+   but on the wrong diagrams. Read working by working, off the diagrams the
+   Operating Report says are carrying something other than they were booked
+   (a Not allocated one carrying nothing):
+
+     the same units, on each other's diagrams - a 466 on the 465's diagram
+     and the 465 on the 466's - is 2 CAR WRONG END, or 2 CAR INTER VICE END
+     where the 466 has landed in the middle of the train: the Mainline's
+     3-car rule, for the Networkers' 2-car;
+
+     a 465 for a pair of 466s, or the other way round, is 4 V 2+2 or
+     2+2 V 4 where that is the whole train, and the whole train written out
+     where it is not.
+
+   A Not allocated 466 whose partner is carrying a 465 for both of them is
+   not short of anything, so its rows on those workings are not raised as
+   shortages (covered). Each diagram is in one swap, the first it is found
+   in, the way the Mainline's 3-cars are; a swap's later workings are the
+   same swap. */
+function metroSwaps(op, detail, legsStruct, occStruct, byOp, isFinished, posAt, fleetAt, reviews, partial) {
+  const cases = [], inSwap = new Set(), covered = new Set();
+  const work = new Map();
+  for (const r of op.rows) {
+    if (!metroClass(r.planned) || isFinished(r.diag)) continue;
+    const k = r.trainid + "|" + r.depMin;
+    if (!work.has(k)) work.set(k, []);
+    work.get(k).push(r);
+  }
+  const first = k => Math.min(...work.get(k).map(dayDep));
+  for (const k of [...work.keys()].sort((a, b) => first(a) - first(b))) {
+    const byD = new Map();
+    for (const r of work.get(k)) {
+      if (!byD.has(r.diag)) byD.set(r.diag, { diag: r.diag, booked: metroClass(r.planned), res: new Set(), notAlloc: [], rows: [] });
+      const x = byD.get(r.diag);
+      x.rows.push(r);
+      if (r.resource) x.res.add(r.resource);
+      else if (/Not allocated/i.test(r.discrepancy || "")) x.notAlloc.push(r);
+    }
+    const off = [];
+    for (const x of byD.values()) {
+      x.used = [...x.res].map(resourceInfo).filter(Boolean).map(i => ({ cls: i.cls, length: i.length }));
+      if (writeTrain(x.used) !== writeTrain([unitOf(x.booked)])) off.push(x);
+    }
+    if (!off.some(x => x.used.length)) continue;
+    const usedU = off.flatMap(x => x.used), bookedU = off.map(x => unitOf(x.booked));
+    if (carsOf(usedU) !== carsOf(bookedU)) continue;       // a length difference, not a swap
+    const offDiags = off.map(x => x.diag);
+    if (offDiags.every(d => inSwap.has(d))) {
+      for (const x of off) for (const r of x.notAlloc) covered.add(r);
+      continue;
+    }
+    if (offDiags.some(d => inSwap.has(d))) continue;
+    const row0 = off.find(x => x.rows.length).rows[0];
+    /* where a swap ends is the last working its units are on, not the first
+       one it was found on */
+    const unitEnd = x => {
+      const mine = (byOp.get(x.diag) || []).filter(r => x.res.has(r.resource));
+      if (!mine.length) return null;
+      const last = mine.slice().sort((p, q) => p.arrSort - q.arrSort).at(-1);
+      return endingDescriptor(x.diag, last, detail, legsStruct, occStruct, reviews);
+    };
+    let label, diags, end;
+    if (writeTrain(usedU) === writeTrain(bookedU)) {
+      // a: booked the 466 and carrying the 465; b: booked the 465, carrying the 466
+      const a = off.filter(x => x.booked === "466" && x.used.some(u => u.cls === "465"));
+      const b = off.filter(x => x.booked === "465" && x.used.some(u => u.cls === "466"));
+      if (!a.length || !b.length) {
+        /* the same units on other diagrams of the same train and no 2-car
+           moved - two 465s on one diagram and none on its partner: the
+           train is the one booked, so nothing is listed and nothing short */
+        for (const d of offDiags) inSwap.add(d);
+        for (const x of off) for (const r of x.notAlloc) covered.add(r);
+        continue;
+      }
+      diags = a.concat(b).map(x => x.diag);
+      label = "2 CAR WRONG END";
+      const formation = formationOnRow(row0, legsStruct.all);
+      if (formation.size > 2) {
+        const at = [...formation].map(d => ({ diag: d, pos: posAt ? posAt(d, row0.depMin) : null }));
+        const known = at.filter(x => x.pos !== null);
+        // where each diagram that took the 466 stands, if the reports say
+        const bPos = b.map(x => (known.find(y => y.diag === x.diag) || {}).pos);
+        if (known.length !== at.length || bPos.some(p => p == null)) {
+          reviews.push(`${diags.join("/")}: a 466 is in the ${row0.trainid} but not on the ` +
+            `diagram that planned it, in a formation of ${formation.size}. Whether it is on an ` +
+            `end or in the middle is the Diagram Summary's POS column - drop that report in as ` +
+            `well and this reads as one of the two.`);
+          for (const d of offDiags) inSwap.add(d);
+          continue;
+        }
+        const lo = Math.min(...known.map(x => x.pos)), hi = Math.max(...known.map(x => x.pos));
+        if (bPos.some(p => p !== lo && p !== hi)) label = "2 CAR INTER VICE END";
+      }
+      end = unitEnd(a[0]);
+    } else {
+      const leg = legForRow(row0, legsStruct);
+      if (!leg) continue;
+      // every Not allocated row on this working is a unit not there
+      const f = metroFormation(leg, legsStruct.all, byOp, () => true, fleetAt);
+      label = metroStatus(f);
+      if (!label) continue;
+      if (!f.whole) partial.push(offDiags.join("/"));
+      diags = offDiags.slice().sort();
+      end = off.map(unitEnd).filter(Boolean).sort((p, q) => q.arr - p.arr)[0] || null;
+    }
+    for (const d of offDiags) inSwap.add(d);
+    for (const x of off) for (const r of x.notAlloc) covered.add(r);
+    cases.push({ sort: row0.depSort, label, diags, end });
+  }
+  return { cases, inSwap, covered };
+}
+
+/* ---------- the rest of the Metro ----------
+   A unit on a diagram booked for another class - a 707 on a 465's, a 466
+   on a 465's with nothing swapped back - or two units where one was booked,
+   written as the whole train against the train booked: 5.707 V 4.465,
+   4.465 + 466 V 8.465. One line per unit, from the working it is first
+   found on; units that start on the same working are one train and one
+   line, the way the Mainline pairs a 377 with its partner (10.707 V 8.465).
+   Where the train is a different length from the one booked, FOLLOWING
+   lines say which services, as they do for the Mainline's lengths; a train
+   of the right length has none, as a Mainline swap has none. Workings a
+   shortage has already written are not written again. */
+function metroVariations(op, detail, legsStruct, occStruct, byOp, win, isFinished, fleetAt, reviews, skipDiags, excluded, chainKeys, partial) {
+  const runs = new Map();
+  for (const r of op.rows) {
+    if (!r.resource || isFinished(r.diag) || skipDiags.has(r.diag) || excluded.has(r.diag)) continue;
+    const booked = metroClass(r.planned), info = resourceInfo(r.resource);
+    if (!booked || !info) continue;
+    const two = (byOp.get(r.diag) || []).some(x => x.resource && x.resource !== r.resource &&
+      x.trainid === r.trainid && x.depMin === r.depMin);
+    if (info.cls === booked && !two) continue;
+    const leg = legForRow(r, legsStruct);
+    if (leg && chainKeys.has(leg.key)) continue;
+    const k = r.diag + "|" + r.resource;
+    if (!runs.has(k)) runs.set(k, []);
+    runs.get(k).push(r);
+  }
+  const trains = new Map();
+  for (const rows of runs.values()) {
+    rows.sort((a, b) => dayDep(a) - dayDep(b));
+    const k = rows[0].trainid + "|" + rows[0].depMin;
+    if (!trains.has(k)) trains.set(k, []);
+    trains.get(k).push(rows);
+  }
+  const isMissing = r => rowQualifiesUnallocated(r, win);
+  const statusAt = leg => {
+    const f = metroFormation(leg, legsStruct.all, byOp, isMissing, fleetAt);
+    return { f, status: metroStatus(f) };
+  };
+  const out = [];
+  for (const unitRuns of trains.values()) {
+    const diags = unique(unitRuns.map(rs => rs[0].diag)).sort();
+    // the train as it first runs wrong; a working where it adds up after all says nothing
+    let label = null, whole = true, sort = null;
+    for (const r of unitRuns.flat().sort((a, b) => dayDep(a) - dayDep(b))) {
+      const leg = legForRow(r, legsStruct);
+      if (!leg) continue;
+      const s = statusAt(leg);
+      if (!s.status) continue;
+      label = s.status; whole = s.f.whole; sort = r.depSort;
+      break;
+    }
+    if (!label) continue;
+    if (!whole) partial.push(diags.join("/"));
+    const end = unitRuns.map(rs => {
+      const last = rs.slice().sort((a, b) => a.arrSort - b.arrSort).at(-1);
+      return endingDescriptor(last.diag, last, detail, legsStruct, occStruct, reviews);
+    }).filter(Boolean).sort((a, b) => b.arr - a.arr)[0] || null;
+    const groups = new Map();
+    for (const rs of unitRuns) {
+      const d = rs[0].diag, rows = detail.get(d) || [];
+      if (!rows.length) continue;
+      const startIndex = findDetailIndexForOp(rows, rs[0], "start");
+      const endIndex = findDetailIndexForOp(rows, rs.slice().sort((a, b) => a.arrSort - b.arrSort).at(-1), "end");
+      const lengthOnly = leg => {
+        if (chainKeys.has(leg.key)) return null;
+        const s = statusAt(leg);
+        return s.status && carsOf(s.f.used) !== carsOf(s.f.booked) ? s.status : null;
+      };
+      for (const g of formationDetails(d, startIndex, endIndex, detail, legsStruct, occStruct, byOp, win, reviews, null, lengthOnly, metroOrder)) {
+        if (!groups.has(g.status)) groups.set(g.status, []);
+        for (const sv of g.services) if (!groups.get(g.status).some(x => x.text === sv.text)) groups.get(g.status).push(sv);
+      }
+    }
+    const following = [...groups.keys()].sort(metroOrder)
+      .map(st => ({ status: st, services: groups.get(st).sort((a, b) => a.dep - b.dep) }));
+    out.push({ sort, label, diags, end, following });
+  }
+  return out;
 }
 
 /* ---------- continuous shortages ----------
@@ -11149,10 +11499,12 @@ function sameSpot(a,b){
   const x=ABBR[a]||a, y=ABBR[b]||b;
   return masterKey(x)===masterKey(y);
 }
-function shortageChains(opRows, win, isFinished) {
+function shortageChains(opRows, win, isFinished, covered) {
   /* in each diagram's own day, so a unit going to bed at 00 27 tonight is
-     not chained BEFORE this morning's 05 10 (see dayClock) */
-  const cand=opRows.filter(r=>/Not allocated/i.test(r.discrepancy||"") && !isIgnoredShuntCodes(r.from,r.to) && !isFinished(r.diag))
+     not chained BEFORE this morning's 05 10 (see dayClock). covered: the
+     Metro's Not allocated rows a swap accounts for, which are short of
+     nothing */
+  const cand=opRows.filter(r=>/Not allocated/i.test(r.discrepancy||"") && !isIgnoredShuntCodes(r.from,r.to) && !isFinished(r.diag) && !(covered && covered.has(r)))
     .sort((a,b)=>dayDep(a)-dayDep(b) || dayArr(a)-dayArr(b));
   const chains=[];
   for(const r of cand){
@@ -11306,7 +11658,8 @@ function letterHtml(blocks, measure, width) {
 function formatFollowing(groups) {
   const lines=[];
   for(const g of groups){
-    const prefix=g.status==="CANCELLED"?"FOLLOWING CANCELLED":`FOLLOWING ${g.status}`;
+    // a Metro train the reports cannot name whole has no status to give
+    const prefix=g.status==="CANCELLED"?"FOLLOWING CANCELLED":g.status===""?"FOLLOWING":`FOLLOWING ${g.status}`;
     lines.push(`    ${prefix}: ${g.services.map(s=>s.text).join(", ")}`);
   }
   return lines;
@@ -11369,7 +11722,7 @@ function byWhichWayRound(normal) {
   return out;
 }
 
-function buildDiscrepancies(op, detail, posAt, opts) {
+function buildDiscrepancies(op, detail, posAt, opts, fleetAt) {
   opts = opts || {};
   const reviews=[];
   const byOp=rowsByDiag(op.rows);
@@ -11396,20 +11749,41 @@ function buildDiscrepancies(op, detail, posAt, opts) {
      RM920's whole morning is over by 08 52, and it is the morning's shortage */
   const isFinished=d=>win==="pm" && omitFinishedBy1600(d,op.reportTime,detail);
 
+  /* 0) the Metro's swaps, first: a Not allocated 466 whose partner carries
+     a 465 for both of them is short of nothing, and must not be raised as a
+     shortage below. partial collects the Metro trains the reports cannot
+     name whole, for one line on the Review list. */
+  const partial=[];
+  const mswap=metroSwaps(op,detail,legsStruct,occStruct,byOp,isFinished,posAt,fleetAt,reviews,partial);
+  for(const m of mswap.cases)
+    topCases.push({sort:m.sort, lines:[headingWithEnd(m.label,m.diags.join("/"),m.end,opts)]});
+
   /* 1) qualifying Not Allocated rows -> shortage cases, one per CONTINUOUS
      shortage, however many diagrams it passes through. The heading is the
      direct formation - 4.375 V 8.375 - where the effect is the same on
      every service, and N.375 SHORTAGE where it changes during its life:
-     some 4 V 8, some 8 V 12, a cancellation. */
-  for(const c of shortageChains(op.rows,win,isFinished)){
+     some 4 V 8, some 8 V 12, a cancellation. A Metro one writes the whole
+     train instead of the cars - 4.465 V 4.465 + 466 - and 466 SHORTAGE,
+     4.465 SHORTAGE where it changes; chainKeys keeps the workings it has
+     written, so the Metro's variations below do not write them again. */
+  const chainKeys=new Set();
+  for(const c of shortageChains(op.rows,win,isFinished,mswap.covered)){
     const missing=new Set(c.rows);
+    const metro=!!metroClass(c.rows[0].planned);
     const groups=new Map();
     for(const r of c.rows){
       excluded.add(r.diag);
       const rows=detail.get(r.diag)||[];
       if(!rows.length){reviews.push(`${r.diag}: no Diagram Detail itinerary found for shortage.`);continue;}
       const startIndex=findDetailIndexForOp(rows,r,"start"), endIndex=findDetailIndexForOp(rows,r,"end");
-      for(const g of formationDetails(r.diag,startIndex,endIndex,detail,legsStruct,occStruct,byOp,win,reviews,missing)){
+      const isMissing=row=>missing.has(row) || rowQualifiesUnallocated(row,win);
+      const statusFor=metro ? (leg=>{
+        chainKeys.add(leg.key);
+        const f=metroFormation(leg,legsStruct.all,byOp,isMissing,fleetAt);
+        if(!f.whole) partial.push(r.diag);
+        return metroStatus(f);
+      }) : null;
+      for(const g of formationDetails(r.diag,startIndex,endIndex,detail,legsStruct,occStruct,byOp,win,reviews,missing,statusFor,metro?metroOrder:null)){
         if(!groups.has(g.status))groups.set(g.status,[]);
         for(const sv of g.services) if(!groups.get(g.status).some(x=>x.text===sv.text)) groups.get(g.status).push(sv);
       }
@@ -11417,19 +11791,34 @@ function buildDiscrepancies(op, detail, posAt, opts) {
     // the ending is the final affected working, whichever diagram the shortage started on
     const last=c.rows[c.rows.length-1];
     const end=(detail.get(last.diag)||[]).length ? endingDescriptor(last.diag,last,detail,legsStruct,occStruct,reviews) : null;
-    const statuses=[...groups.keys()].sort(statusOrder);
+    const statuses=[...groups.keys()].sort(metro?metroOrder:statusOrder);
     const merged=statuses.map(st=>({status:st, services:groups.get(st).sort((a,b)=>a.dep-b.dep)}));
     const diagText=unique(c.rows.map(r=>r.diag)).join("/");
-    const one=statuses.length===1 ? /^(\d+) V (\d+)$/.exec(statuses[0]) : null;
-    const label=one ? `${one[1]}.${c.cls} V ${one[2]}.${c.cls}` : `${c.expectedLength}.${c.cls} SHORTAGE`;
+    let label;
+    if(metro) label=statuses.length===1 && statuses[0]!=="CANCELLED" && statuses[0]!==""
+      ? statuses[0] : `${writeTrain([unitOf(c.cls)])} SHORTAGE`;
+    else {
+      const one=statuses.length===1 ? /^(\d+) V (\d+)$/.exec(statuses[0]) : null;
+      label=one ? `${one[1]}.${c.cls} V ${one[2]}.${c.cls}` : `${c.expectedLength}.${c.cls} SHORTAGE`;
+    }
     topCases.push({sort:c.rows[0].depSort, lines:[headingWithEnd(label,diagText,end,opts),...formatFollowing(merged)]});
   }
+
+  /* 1b) the rest of the Metro: a unit on a diagram booked for another class,
+     written as the whole train against the train booked */
+  for(const m of metroVariations(op,detail,legsStruct,occStruct,byOp,win,isFinished,fleetAt,reviews,mswap.inSwap,excluded,chainKeys,partial))
+    topCases.push({sort:m.sort, lines:[headingWithEnd(m.label,m.diags.join("/"),m.end,opts),...formatFollowing(m.following)]});
+  if(partial.length)reviews.push("Drop the Diagram Summary in as well. On the Metro it is the only " +
+    "report that says which fleet each diagram is booked for - the Operating Report names only the " +
+    "diagrams with something wrong - so without it these are written from part of the train, " +
+    "and never as 4 V 2+2: " + unique(partial).join(", ") + ".");
 
   // Work out each diagram's effective ending working and the allocation that actually covers that working.
   // This is important at Ramsgate, where the display ending can be the passenger arrival before a depot move.
   const effective=new Map();
   for(const [diag,r] of selected){
-    if(isFinished(diag)) continue;
+    // the Metro's are all read above; nothing below is about them
+    if(isFinished(diag) || metroClass(r.planned)) continue;
     const end=endingDescriptor(diag,r,detail,legsStruct,occStruct,reviews);
     let er=r;
     if(end){
@@ -11455,14 +11844,9 @@ function buildDiscrepancies(op, detail, posAt, opts) {
     if(r.actual.cls!=="375" || plannedClass(r.diag,r.planned)!=="375")continue;
     if(r.actual.length!==r.expectedLength) everyAlloc.push(r);
   }
-  /* Everything coupled to this working: the diagrams whose own itinerary has
-     a leg leaving at that minute under that headcode. */
-  const formationOn=row=>{
-    const out=new Set();
-    for(const l of legsStruct.all)
-      if(l.hcFull===row.trainid && (((l.dep%1440)+1440)%1440)===row.depMin) out.add(l.diag);
-    return out;
-  };
+  /* Everything coupled to this working (formationOnRow, shared with the
+     Metro's 2-cars). */
+  const formationOn=row=>formationOnRow(row,legsStruct.all);
   const usedLen=new Set();
   const familyOverride=new Map();
   for(const a of everyAlloc){
@@ -11695,8 +12079,14 @@ function detailFrom(text) {
    pipeline's own parser rather than a second one that would drift.
 
    Returns a lookup diagram -> position at a given minute, or null when no
-   Summary was given. */
-function positionsFrom(text) {
+   Summary was given.
+
+   On the Metro the same report answers a second question: which fleet each
+   diagram is BOOKED for. The Operating Report only lists the diagrams with
+   something wrong, so a Metro train's other units - the ones that are as
+   booked - are named nowhere else, and the Metro list writes the whole
+   train (4.465 + 2 x 466 V 8.465). fleetAt is that lookup. */
+function summaryFrom(text) {
   if (!text) return null;
   const isCsv = text.indexOf(",") >= 0 && /"?NOTES"?/.test(text);
   let rows;
@@ -11713,16 +12103,20 @@ function positionsFrom(text) {
   /* The Summary gives one row per STINT, so a diagram's position is the one
      in force at that moment: the stint covering the time, or failing that
      the last one to have started by then. */
-  return function posAt(diag, t) {
+  const rowAt = (diag, t) => {
     const list = byDiag.get(diag);
     if (!list || !list.length) return null;
     for (const r of list) {
       const end = r.end !== null && r.end < r.start ? r.end + 1440 : r.end;
-      if (r.start <= t && (end === null || t <= end)) return r.pos;
+      if (r.start <= t && (end === null || t <= end)) return r;
     }
     let best = null;
     for (const r of list) if (r.start <= t) best = r;
-    return (best || list[0]).pos;
+    return best || list[0];
+  };
+  return {
+    posAt: (diag, t) => { const r = rowAt(diag, t); return r ? r.pos : null; },
+    fleetAt: (diag, t) => { const r = rowAt(diag, t); return r ? r.fleet || null : null; },
   };
 }
 /* The date a report is FOR, off the line that says so - the same line in
@@ -11765,13 +12159,14 @@ function read(opText, detailText, summaryText) {
   if (!detail.size)
     throw new Error("the Diagram Detail has no diagrams in it — save the whole report " +
                     "from Genius again, PDF or CSV, and drop that");
+  const sum = summaryFrom(summaryText);
   return { op: operatingFrom(opText), detail,
-           posAt: positionsFrom(summaryText),
+           posAt: sum ? sum.posAt : null, fleetAt: sum ? sum.fleetAt : null,
            opDate: opDateOf(opText), detDate: detDateOf(detailText),
            opDepot: opDepotOf(opText) };
 }
 function build(src, opts) {
-  const out = buildDiscrepancies(src.op, src.detail, src.posAt, opts);
+  const out = buildDiscrepancies(src.op, src.detail, src.posAt, opts, src.fleetAt);
   /* Two reports from different days read perfectly well and answer nothing:
      every working is matched against a plan that was not in force. Said, not
      refused - the depot knows what it dropped. */
@@ -11792,6 +12187,7 @@ function build(src, opts) {
       "could be raised. If you expected some, pull it again with Unallocated legs ticked.");
   const reviews = first.concat(out.reviews);
   return { ...out, reviews, positions: !!src.posAt,
+           metro: src.op.rows.some(r => metroClass(r.planned)),
            reportTime: src.op.reportTime, rows: src.op.rows.length,
            diagrams: new Set(src.op.rows.map(r => r.diag)).size,
            detailDiagrams: src.detail.size };
@@ -17115,6 +17511,7 @@ function decodeText(u8) {
     note.textContent = res.diagrams + " diagrams on the report, " +
       res.detailDiagrams + " in the detail" +
       (res.positions ? ", positions from the Summary"
+                     : res.metro ? " · no Diagram Summary, so a Metro train cannot be named whole — drop the Diagram Summary too"
                      : " · no Diagram Summary, so a formation of three cannot be placed — drop the Diagram Summary too");
     /* which list it is, said first: the same report gives a different list
        for the morning and for the afternoon */
@@ -17123,8 +17520,12 @@ function decodeText(u8) {
     const which = res.window === "am" ? "Morning list, workings before 09:00" + at + " · "
       : res.window === "pm" ? "Afternoon list, workings 12:00 to 18:00" + at + " · "
       : "No shortages raised" + at + " — pick morning or afternoon under Shortage list, in Options · ";
-    say(which + n("top", "shortage or length case", "shortage and length cases") +
-        " · " + n("fleet", "fleet mismatch", "fleet mismatches") +
+    /* the Metro has no lower block of fleet mismatches - a 465/9 is a 465
+       to it - so its count is the one list */
+    say(which + (res.metro && !res.counts.fleet
+          ? n("top", "shortage or variation", "shortages and variations")
+          : n("top", "shortage or length case", "shortage and length cases") +
+            " · " + n("fleet", "fleet mismatch", "fleet mismatches")) +
         (res.swapsLeftOff ? " (" + res.swapsLeftOff + (res.swapsLeftOff === 1
           ? " swap that cancels out left off)" : " swaps that cancel out left off)") : "") +
         ". Look them over, then copy or save.", "go");

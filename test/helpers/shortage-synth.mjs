@@ -211,3 +211,104 @@ export const MIDNIGHT_DETAIL_LINES = [
   "HASTING  Hastings  13:47  22:03  5H16BD",
   "STLNWCS  St Leonards WM  22:30",
 ];
+
+/* ---- the Metro ----
+   A made-up Slade Green day, one case to a working, the Operating Report
+   pulled for depot SG at 05 30 (a morning list):
+
+     SG201/SG202  a 465 diagram carrying the 466 and the 466 diagram the
+                  465, on one 6-car: every car there, on each other's
+                  diagrams - 2 CAR WRONG END
+     SG301/SG302  two 466 diagrams (2+2), one carrying a 465 and the other
+                  not allocated: the 465 is the whole train - 4 V 2+2, and
+                  SG302 is short of nothing
+     SG401        a 465 diagram carrying two 466s - 2+2 V 4
+     SG501        a 707 on a 465/9 diagram - 5.707 V 4.465
+     SG511/SG512  707s on both halves of an 8-car of 465s - 10.707 V 8.465
+     SG601/SG602  the depot's own example: SG602 carries two 466s where its
+                  465 was booked, beside SG601's 465, which is as booked and
+                  so on the Summary only - 4.465 + 2 x 466 V 8.465
+     SG701/SG702  a 466 on SG701's 465 diagram, nothing swapped back: the
+                  train is short - 4.465 + 466 V 8.465
+     SG801/SG802  SG801 not allocated, its partner as booked: a shortage,
+                  4.465 V 8.465
+     SG901        a 465/9 on a plain 465 diagram - not listed
+     SG211-SG213  a 10-car, 465 + 465 + 466; the 466 and the 465 at
+                  Position 2 have swapped, so the 466 is in the middle -
+                  2 CAR INTER VICE END, which only the Summary can say */
+export const METRO_OP_LINES = [
+  "Page:  Page 1 of 1",
+  "GENIUS  Control  :SouthEastern Trains  OPERATING REPORT",
+  "Controller:NA  Signon:DFINCH  Name:Declan Finch  Time:  05:30",
+  "Operating Report for:Depot SG, Owning Ctrl NE, 18/09/26 to 19/09/26. ",
+  "DIAGRAM  DATE  FROM  DEP.  ARR.  TO  TRAINID  DEPOT  PLANNED  ALLOCATED  RESOURCE  OWNING   DISCREPANCY",
+  "SG201  18/09/26  SLADEGD  06:30  06:50  DARTFD  5X01BA  SG  465/0  466/0  466012  NE  Fleet mismatch.",
+  "SG201  18/09/26  DARTFD  07:10  08:05  CHRX  2X01BA  SG  465/0  466/0  466012  NE  Fleet mismatch.",
+  "SG202  18/09/26  SLADEGD  06:30  06:50  DARTFD  5X01BA  SG  466/0  465/0  465150  NE  Fleet mismatch.",
+  "SG202  18/09/26  DARTFD  07:10  08:05  CHRX  2X01BA  SG  466/0  465/0  465150  NE  Fleet mismatch.",
+  "SG301  18/09/26  DARTFD  07:40  08:30  CANONST  2Y10BA  SG  466/0  465/0  465100  NE  Fleet mismatch.",
+  "SG302  18/09/26  DARTFD  07:40  08:30  CANONST  2Y10BA  SG  466/0  NE  Not allocated.",
+  "SG401  18/09/26  ORPNGTN  08:10  08:45  CHRX  2Z20BA  SG  465/0  466/0  466020  NE  Fleet mismatch.",
+  "SG401  18/09/26  ORPNGTN  08:10  08:45  CHRX  2Z20BA  SG  465/0  466/0  466021  NE  Fleet mismatch.",
+  "SG501  18/09/26  SVNOAKS  06:30  07:10  CHRX  2A30BA  SG  465/9  707/0  707010  NE  Fleet mismatch.",
+  "SG511  18/09/26  CHRX  09:30  10:15  DARTFD  2B40BA  SG  465/0  707/0  707011  NE  Fleet mismatch.",
+  "SG512  18/09/26  CHRX  09:30  10:15  DARTFD  2B40BA  SG  465/0  707/0  707012  NE  Fleet mismatch.",
+  "SG602  18/09/26  CHRX  10:20  11:00  ORPNGTN  2C50BA  SG  465/0  466/0  466030  NE  Fleet mismatch.",
+  "SG602  18/09/26  CHRX  10:20  11:00  ORPNGTN  2C50BA  SG  465/0  466/0  466031  NE  Fleet mismatch.",
+  "SG701  18/09/26  CHRX  11:30  12:20  SVNOAKS  2D60BA  SG  465/0  466/0  466040  NE  Fleet mismatch.",
+  "SG801  18/09/26  DARTFD  06:00  06:45  CHRX  2E70BA  SG  465/0  NE  Not allocated.",
+  "SG901  18/09/26  CHRX  12:00  12:45  DARTFD  2F80BA  SG  465/0  465/9  465910  NE  Fleet mismatch.",
+  "SG212  18/09/26  ORPNGTN  08:20  09:00  CANONST  2G90BA  SG  466/0  465/0  465160  NE  Fleet mismatch.",
+  "SG213  18/09/26  ORPNGTN  08:20  09:00  CANONST  2G90BA  SG  465/0  466/0  466050  NE  Fleet mismatch.",
+];
+const mdiag = (d, calls) => ["Diagram " + d.slice(0, 2) + " " + d.slice(2).split("").join(" ") + " On 18/09/26", ...calls];
+const pair = (ds, calls) => ds.flatMap(d => mdiag(d, calls));
+export const METRO_DETAIL_LINES = [
+  "GENIUS  Diagram Detail Report",
+  ...pair(["SG201", "SG202"], ["SLADEGD  Slade Green T&RSMD  06:30  5X01BA",
+    "DARTFD  Dartford  06:50  07:10  2X01BA", "CHRX  London Charing X  08:05"]),
+  ...pair(["SG301", "SG302"], ["DARTFD  Dartford  07:40  2Y10BA", "CANONST  London Cannon St  08:30"]),
+  ...mdiag("SG401", ["ORPNGTN  Orpington  08:10  2Z20BA", "CHRX  London Charing X  08:45"]),
+  ...mdiag("SG501", ["SVNOAKS  Sevenoaks  06:30  2A30BA", "CHRX  London Charing X  07:10"]),
+  ...pair(["SG511", "SG512"], ["CHRX  London Charing X  09:30  2B40BA", "DARTFD  Dartford  10:15"]),
+  ...pair(["SG601", "SG602"], ["CHRX  London Charing X  10:20  2C50BA", "ORPNGTN  Orpington  11:00"]),
+  ...pair(["SG701", "SG702"], ["CHRX  London Charing X  11:30  2D60BA", "SVNOAKS  Sevenoaks  12:20"]),
+  ...pair(["SG801", "SG802"], ["DARTFD  Dartford  06:00  2E70BA", "CHRX  London Charing X  06:45"]),
+  ...mdiag("SG901", ["CHRX  London Charing X  12:00  2F80BA", "DARTFD  Dartford  12:45"]),
+  ...pair(["SG211", "SG212", "SG213"], ["ORPNGTN  Orpington  08:20  2G90BA", "CANONST  London Cannon St  09:00"]),
+];
+/* The Summary: the fleet each diagram is booked for - the only report that
+   says it for a diagram that is as booked - and where each stands. */
+export const METRO_SUMMARY_LINES = [
+  "GENIUS  DIAGRAM SUMMARY REPORT",
+  "Diagram Summary for: 18/09/26",
+  "SG201  465/0  0.00  1  06:30  SLADEGD  CHRX  08:05",
+  "SG202  466/0  0.00  2  06:30  SLADEGD  CHRX  08:05",
+  "SG301  466/0  0.00  1  07:40  DARTFD  CANONST  08:30",
+  "SG302  466/0  0.00  2  07:40  DARTFD  CANONST  08:30",
+  "SG401  465/0  0.00  1  08:10  ORPNGTN  CHRX  08:45",
+  "SG501  465/9  0.00  1  06:30  SVNOAKS  CHRX  07:10",
+  "SG511  465/0  0.00  1  09:30  CHRX  DARTFD  10:15",
+  "SG512  465/0  0.00  2  09:30  CHRX  DARTFD  10:15",
+  "SG601  465/0  0.00  1  10:20  CHRX  ORPNGTN  11:00",
+  "SG602  465/0  0.00  2  10:20  CHRX  ORPNGTN  11:00",
+  "SG701  465/0  0.00  1  11:30  CHRX  SVNOAKS  12:20",
+  "SG702  465/0  0.00  2  11:30  CHRX  SVNOAKS  12:20",
+  "SG801  465/0  0.00  1  06:00  DARTFD  CHRX  06:45",
+  "SG802  465/0  0.00  2  06:00  DARTFD  CHRX  06:45",
+  "SG901  465/0  0.00  1  12:00  CHRX  DARTFD  12:45",
+  "SG211  465/0  0.00  1  08:20  ORPNGTN  CANONST  09:00",
+  "SG213  465/0  0.00  2  08:20  ORPNGTN  CANONST  09:00",
+  "SG212  466/0  0.00  3  08:20  ORPNGTN  CANONST  09:00",
+];
+/* The Operating Report as the CSV export writes it. A Not allocated row has
+   empty ALLOCATED and RESOURCE cells, where the print simply leaves them
+   out. */
+export const METRO_OP_CSV = METRO_OP_LINES
+  .filter(l => /^SG\d{3}\s/.test(l))
+  .map(l => {
+    const t = l.split(/\s{2,}/).filter(Boolean);
+    const cells = /Not allocated/.test(l) ? [...t.slice(0, 9), "", "", ...t.slice(9)] : t.slice(0, 13);
+    return OP_HEAD.replace("Depot RM,", "Depot SG,") + cells.map(x => '"' + x + '"').join(",");
+  })
+  .join("\r\n");

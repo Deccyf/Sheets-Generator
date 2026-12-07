@@ -4,6 +4,47 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.36.0 — 7 December 2026 — the Metro on the shortages list
+
+The Shortages & variations list read only the Mainline's RM and GT
+diagrams. An Operating Report pulled for depot SG, as the tab and the guide
+both said to do for the Metro, came out empty. It now reads the Metro's SG
+diagrams and its 465, 466, 707 and 376 units, and writes them the way the
+Metro controllers do:
+
+- **The whole train**, used V booked, cars and class with a dot:
+  `5.707 V 4.465` for a 707 on a 465 diagram, `10.707 V 8.465` for two of
+  them, `4.465 + 2 x 466 V 8.465` for a 465 and two 466s where two 465s
+  were booked, and `4.465 + 466 V 8.465` for a train left short by a 466. A
+  lone 466 is `466`; two or more are `2 x 466`. A shortage reads the same
+  way (`4.465 V 8.465`), or `4.465 SHORTAGE` where its effect changes. Where
+  the train is a different length from the one booked, `FOLLOWING` lines
+  say which services.
+- **2 CAR WRONG END**: a 466 and a 465 on each other's diagrams. This is the
+  Mainline's 3-car rule applied to the 2-car. It reads `2 CAR INTER VICE END`
+  where the 466 has ended up in the middle, which the Summary's POS column
+  shows.
+- **4 V 2+2**: a 465 where two 466s were booked. **2+2 V 4** is the other
+  way round. Both apply only where that is the whole train. The 466 diagram
+  left without a unit is not raised as a shortage, because the 465 covers
+  it.
+- A 465/9 on a plain 465 diagram, or the other way round, is not listed.
+
+A train's other diagrams are on the Operating Report only when something is
+wrong with them, so the fleet they are booked for comes from the Diagram
+Summary. For the Metro, add it. Without it, a line is written from the
+diagrams the report names, is never shortened to 4 V 2+2, and the Review
+list says so.
+
+Slade Green depot is `SG` and its up sidings `SGUS`, the way Grove Park's
+are `GP` and `GPUS`. Moves inside the Slade Green fence are left out, as
+Ashford's and Grove Park's already were; Grove Park's up headshunt and
+London end extension now count as inside its fence too. The Mainline list
+is otherwise unchanged. On a Metro list, the status line counts shortages
+and variations as one list, because the Metro has no separate block of
+fleet mismatches. This was checked on a made-up Metro day, not yet against
+a real one.
+
 ## 3.35.0 — 7 December 2026 — Metro ENDS line by line, and Grove Park by road
 
 **ENDS.** Every ENDS on the Metro sheets read PM. The column was the

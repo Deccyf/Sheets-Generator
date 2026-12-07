@@ -2171,6 +2171,7 @@ function decodeText(u8) {
     note.textContent = res.diagrams + " diagrams on the report, " +
       res.detailDiagrams + " in the detail" +
       (res.positions ? ", positions from the Summary"
+                     : res.metro ? " · no Diagram Summary, so a Metro train cannot be named whole — drop the Diagram Summary too"
                      : " · no Diagram Summary, so a formation of three cannot be placed — drop the Diagram Summary too");
     /* which list it is, said first: the same report gives a different list
        for the morning and for the afternoon */
@@ -2179,8 +2180,12 @@ function decodeText(u8) {
     const which = res.window === "am" ? "Morning list, workings before 09:00" + at + " · "
       : res.window === "pm" ? "Afternoon list, workings 12:00 to 18:00" + at + " · "
       : "No shortages raised" + at + " — pick morning or afternoon under Shortage list, in Options · ";
-    say(which + n("top", "shortage or length case", "shortage and length cases") +
-        " · " + n("fleet", "fleet mismatch", "fleet mismatches") +
+    /* the Metro has no lower block of fleet mismatches - a 465/9 is a 465
+       to it - so its count is the one list */
+    say(which + (res.metro && !res.counts.fleet
+          ? n("top", "shortage or variation", "shortages and variations")
+          : n("top", "shortage or length case", "shortage and length cases") +
+            " · " + n("fleet", "fleet mismatch", "fleet mismatches")) +
         (res.swapsLeftOff ? " (" + res.swapsLeftOff + (res.swapsLeftOff === 1
           ? " swap that cancels out left off)" : " swaps that cancel out left off)") : "") +
         ". Look them over, then copy or save.", "go");

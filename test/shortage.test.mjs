@@ -545,3 +545,110 @@ test("a Diagram Detail with no diagrams in it is refused, not built against", ()
   assert.throws(() => S().run(txt(OPERATING_LINES), "GENIUS  Diagram Detail Report"),
     /the Diagram Detail has no diagrams in it/);
 });
+
+/* ---- the Metro ----
+   The list read nothing but RM and GT diagrams, so an Operating Report
+   pulled for depot SG came out empty. The Metro list writes the whole train
+   the way its controllers do - cars and class with a dot, a lone 466 as
+   466, two as 2 x 466 - and has the Networkers' own swaps. */
+const metro = async (withSum = true) => {
+  const M = await import("./helpers/shortage-synth.mjs");
+  return S().run(txt(M.METRO_OP_LINES), txt(M.METRO_DETAIL_LINES),
+                 withSum ? txt(M.METRO_SUMMARY_LINES) : undefined);
+};
+
+test("the Metro's Operating Report is read: SG diagrams and the Metro fleets", async () => {
+  const res = await metro();
+  assert.equal(res.rows, 18, "every SG row is read");
+  assert.ok(!res.reviews.some(r => /No rows could be read/.test(r)), res.reviews.join(" | "));
+  const M = await import("./helpers/shortage-synth.mjs");
+  const csv = S().run(M.METRO_OP_CSV, txt(M.METRO_DETAIL_LINES), txt(M.METRO_SUMMARY_LINES));
+  assert.equal(csv.text, res.text, "and the CSV export reads the same list as the print");
+});
+
+test("a 466 and a 465 on each other's diagrams are 2 CAR WRONG END", async () => {
+  /* SG201 is booked the 465 and has the 466; SG202 is booked the 466 and
+     has the 465. Every car is there and the train is the 6-car booked -
+     the Mainline's 3 CAR WRONG END, for the Networkers' 2-car. Found on the
+     empty move out of the depot, it ends where the unit last runs. */
+  const res = await metro();
+  assert.match(res.text, /^2 CAR WRONG END \(SG202\/SG201\) ENDS 2X01 07 10 DFD - CHX \(ARR 08 05\)$/m, res.text);
+  assert.ok(!/FOLLOWING[^\n]*2X01/.test(res.text), "the train is the length booked: nothing follows");
+  assert.equal(res.text.match(/SG202\/SG201/g).length, 1, "one line for the two workings it is on");
+});
+
+test("a 466 in the middle of a 10-car is INTER VICE END, and that needs the Summary", async () => {
+  const res = await metro();
+  assert.match(res.text, /^2 CAR INTER VICE END \(SG212\/SG213\) ENDS 2G90 08 20 ORP - CST/m, res.text);
+  const bare = await metro(false);
+  assert.ok(!/SG212\/SG213\)/.test(bare.text), "not labelled on a guess: " + bare.text);
+  assert.ok(bare.reviews.some(r => /SG212\/SG213: a 466 is in the 2G90BA .* formation of 3/.test(r)),
+    "named for review instead: " + bare.reviews.join(" | "));
+});
+
+test("a 465 for a pair of 466s is 4 V 2+2, and the empty 466 diagram is short of nothing", async () => {
+  const res = await metro();
+  assert.match(res.text, /^4 V 2\+2 \(SG301\/SG302\) ENDS 2Y10 07 40 DFD - CST \(ARR 08 30\)$/m, res.text);
+  assert.equal((res.text.match(/SG302/g) || []).length, 1,
+    "SG302 is not allocated, but the 465 is the whole train: no shortage line of its own");
+  assert.match(res.text, /^2\+2 V 4 \(SG401\) ENDS 2Z20 08 10 ORP - CHX/m,
+    "and two 466s on a 465 diagram the other way round");
+});
+
+test("another fleet is written as the whole train: 5.707 V 4.465, 10.707 V 8.465", async () => {
+  const res = await metro();
+  assert.match(res.text, /^5\.707 V 4\.465 \(SG501\) ENDS 2A30 06 30 SEV - CHX \(ARR 07 10\)\n    FOLLOWING 5\.707 V 4\.465: 2A30 06 30 SEV - CHX$/m,
+    "a 707 on a 465/9 diagram, a car longer, with the service it runs: " + res.text);
+  assert.match(res.text, /^10\.707 V 8\.465 \(SG511\/SG512\) ENDS 2B40 09 30 CHX - DFD/m,
+    "two 707s that start one working together are one train, one line");
+});
+
+test("the depot's own example: 4.465 + 2 x 466 V 8.465, named whole off the Summary", async () => {
+  /* SG602 has two 466s where its 465 was booked, beside SG601's 465, which
+     is as booked - and so on the Operating Report nowhere. The Summary is
+     the only report that says SG601 is a 465. */
+  const res = await metro();
+  assert.match(res.text, /^4\.465 \+ 2 x 466 V 8\.465 \(SG602\) ENDS 2C50 10 20 CHX - ORP \(ARR 11 00\)$/m, res.text);
+  assert.match(res.text, /^4\.465 \+ 466 V 8\.465 \(SG701\) ENDS 2D60 11 30 CHX - SEV \(ARR 12 20\)\n    FOLLOWING 4\.465 \+ 466 V 8\.465: 2D60 11 30 CHX - SEV$/m,
+    "and a 466 with nothing swapped back is a short train, with what it runs: " + res.text);
+  const bare = await metro(false);
+  assert.match(bare.text, /^2 x 466 V 4\.465 \(SG602\)/m,
+    "without the Summary, the part of the train the reports name: " + bare.text);
+  assert.ok(!/2\+2 V 4 \(SG602\)/.test(bare.text), "and never the 4-car shorthand off half a train");
+  assert.ok(bare.reviews.some(r => /Drop the Diagram Summary in as well.*SG602/.test(r)),
+    "the Review list says what to drop: " + bare.reviews.join(" | "));
+});
+
+test("a Metro shortage writes the whole train too", async () => {
+  const res = await metro();
+  assert.match(res.text, /^4\.465 V 8\.465 \(SG801\) ENDS 2E70 06 00 DFD - CHX \(ARR 06 45\)\n    FOLLOWING 4\.465 V 8\.465: 2E70 06 00 DFD - CHX$/m, res.text);
+  const bare = await metro(false);
+  assert.match(bare.text, /^4\.465 SHORTAGE \(SG801\)[^\n]*\n    FOLLOWING: 2E70 06 00 DFD - CHX$/m,
+    "the partner's fleet unknown, it says what is short and which services: " + bare.text);
+});
+
+test("a 465/9 on a plain 465 diagram is not listed", async () => {
+  const res = await metro();
+  assert.ok(!/SG901/.test(res.text), "a 465 is a 465 to the Metro list: " + res.text);
+});
+
+test("a unit wrong across several workings is one line, its lengths FOLLOWING", () => {
+  /* SG231 has a 466 all morning where a 465 was booked: an 8-car that runs
+     as 4.465 + 466, then on its own as a 466 where a 465 was booked. */
+  const op = ["Controller:NA  Signon:DFINCH  Name:Declan Finch  Time:  05:30",
+    "Operating Report for:Depot SG, Owning Ctrl NE, 18/09/26 to 19/09/26. ",
+    "SG231  18/09/26  DARTFD  06:10  06:55  CHRX  2H10BA  SG  465/0  466/0  466070  NE  Fleet mismatch.",
+    "SG231  18/09/26  CHRX  07:30  08:15  DARTFD  2H21BA  SG  465/0  466/0  466070  NE  Fleet mismatch."];
+  const det = ["Diagram SG 2 3 1 On 18/09/26",
+    "DARTFD  Dartford  06:10  2H10BA", "CHRX  London Charing X  06:55  07:30  2H21BA", "DARTFD  Dartford  08:15",
+    "Diagram SG 2 3 2 On 18/09/26",
+    "DARTFD  Dartford  06:10  2H10BA", "CHRX  London Charing X  06:55  07:40  5H99BA", "GRVPCSD  Grove Park CSD  08:05"];
+  const sum = ["Diagram Summary for: 18/09/26",
+    "SG231  465/0  0.00  1  06:10  DARTFD  DARTFD  08:15",
+    "SG232  465/0  0.00  2  06:10  DARTFD  GRVPCSD  08:05"];
+  const res = S().run(txt(op), txt(det), txt(sum));
+  assert.equal(res.text,
+    "4.465 + 466 V 8.465 (SG231) ENDS 2H21 07 30 CHX - DFD (ARR 08 15)\n" +
+    "    FOLLOWING 466 V 4.465: 2H21 07 30 CHX - DFD\n" +
+    "    FOLLOWING 4.465 + 466 V 8.465: 2H10 06 10 DFD - CHX");
+});

@@ -738,7 +738,9 @@ only** — not the 395s.
 3. Add the **Diagram Summary** if you have it. It is optional: with it, a
    3-car in a train of three or more units can be called *wrong end* or
    *intermediate*; without it, those are left on the Review list for you to
-   check.
+   check. **On the Metro, always add it.** It is the only report that says
+   which fleet each diagram is booked for, and the Metro list writes the
+   whole train.
 4. The list appears under the status board. **Copy the list** puts it on the
    clipboard; **Save as text** saves it; **Start over** clears it.
 
@@ -766,6 +768,21 @@ What it lists:
 * **Variations** — a unit of the wrong length, the wrong fleet family or the
   wrong class against what the diagram planned: `4.375 V 8.375`,
   `3 CAR WRONG END`, a 375/9 on a 375 diagram.
+* **On the Metro** the line names the whole train, used V booked, cars and
+  class with a dot: `5.707 V 4.465` for a 707 on a 465 diagram,
+  `4.465 + 2 x 466 V 8.465` for a 465 and two 466s where two 465s were
+  booked, `4.465 + 466 V 8.465` for a train left short by a 466. A lone 466
+  is just `466`; two or more are `2 x 466`. A shortage reads the same way:
+  `4.465 V 8.465`. Without the Summary, a train is written from the
+  diagrams on the Operating Report only, and the Review list says so.
+* **Metro swaps** — a 466 and a 465 on each other's diagrams is
+  `2 CAR WRONG END`, or `2 CAR INTER VICE END` where the 466 has ended up in
+  the middle of the train (in a train of three or more units, that needs
+  the Summary). A 465 where two 466s were booked is `4 V 2+2`, and two 466s
+  where a 465 was booked is `2+2 V 4`, when that is the whole train; in a
+  longer train the whole train is written out instead. The 466 diagram left
+  without a unit is not listed as a shortage, because the 465 covers it. A
+  465/9 on a plain 465 diagram, or the other way round, is not listed.
 * **Everything each one affects** — the later services it goes on to, on
   the `FOLLOWING` lines.
 

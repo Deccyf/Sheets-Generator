@@ -433,7 +433,8 @@ Detail** and writes the controller's list: what is short, what is the wrong
 length, what is the wrong fleet, and every service each one goes on to
 affect. The Diagram Summary is optional: with it, a 3-car in a train of three
 or more units can be called wrong end or intermediate; without it those go on
-the Review list.
+the Review list. On the Metro it also gives the fleet each diagram is booked
+for (`fleetAt`), which writing the whole train needs.
 
 Ported from the depot's own *Shortage and Variations* prototype (v0.4). The
 engine is kept as it was written — it was held against the real 18/09 reports
@@ -466,12 +467,31 @@ and the Diagram Detail can arrive as the CSV export as well as the PDF.
   ticked (`opts.hideSwaps`: paired one for one, in diagram order, and
   counted as `swapsLeftOff`); a 377 on an RM
   diagram is paired with its mate when the diagrams start together.
+- **The Metro** (SG diagrams; 465, 466, 707 and 376 units) writes the
+  whole train, cars and class with a dot, used V booked — `5.707 V 4.465`,
+  `4.465 + 2 x 466 V 8.465` (`writeTrain`: a lone 466 is `466`, two are
+  `2 x 466`), and a shortage `4.465 V 8.465`. The train is every diagram on
+  the working (`metroFormation`); the ones the Operating Report does not
+  name are as booked, and their fleet is the Summary's. Without it the line
+  is written from the diagrams the report names, and the Review list asks
+  for the Summary. Swaps, where the train is the length booked, are found
+  first (`metroSwaps`): a 466 and a 465 on each other's diagrams is
+  `2 CAR WRONG END`, or `2 CAR INTER VICE END` where the 466 has landed in
+  the middle (the Summary's POS); a lone 465 for a pair of 466s is
+  `4 V 2+2`, the other way `2+2 V 4`, only where that is the whole train.
+  A Not allocated 466 whose partner carries a 465 for both is short of
+  nothing and is not raised. The rest (`metroVariations`) is one line per
+  unit from the working it is first wrong on, units starting one working
+  together being one train, with `FOLLOWING` lines where the train is a
+  different length from the one booked. A 465/9 on a plain 465 diagram is
+  not listed: the class is read, never the sub-class.
 - **The trace** is the part no other road has: legs shared between diagrams
   are stitched into one working with a union-find, so a variation is followed
   through every service it touches and grouped by the length the train ends up
   — the `FOLLOWING` lines.
 
-Its **place codes are the roads** — `AFDS`, `AFUS`, `DVPS`, `GPUS` — where the
+Its **place codes are the roads** — `AFDS`, `AFUS`, `DVPS`, `GPUS`, and the
+Metro's `SG` and `SGUS` at Slade Green — where the
 berthing books name the station (`AFK`, `AFU`, `DVP`, `GPU`). A plain station
 not in that table is named by its CRS code off `SHEETS_DATA.STATIONS`, by the
 report's own name for it (`stationCrs`: the name must be a station's, or the
