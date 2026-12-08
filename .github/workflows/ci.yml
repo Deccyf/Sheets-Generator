@@ -15,7 +15,13 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest. At the end of November 2026 ubuntu-latest
+    # moved to Ubuntu 26.04, and Playwright 1.56.1 has no Chromium build or
+    # dependency list for it: every run from 07/12 died installing the browser
+    # for the smokes, with the build and the tests already green. The image
+    # and PLAYWRIGHT_VERSION below move together - bump this to 26.04 only
+    # with a Playwright that supports it.
+    runs-on: ubuntu-24.04
     # A build, the node tests and three browser smokes: well under five
     # minutes. Without a cap a hung headless browser holds the runner for the
     # six-hour default.
