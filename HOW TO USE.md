@@ -128,10 +128,11 @@ on the PC and drop that copy instead.
 > **File › Session Settings** › tick **"Show diagram sections on the diagram
 > summary report"**. It is the one setting that decides what the reports
 > contain. Without it the Summary carries only where each unit stood at the
-> start of the day, so every formation made up later prints in its morning
-> order — Grove Park in the afternoon worst of all — and it cannot be put
-> right afterwards. The Review tab says if it happened; it cannot say the
-> right answer.
+> start of the day. The tool then works out the mainline afternoon from the
+> morning where a train has stayed together, but a train made up from two
+> morning ones cannot be worked out, and may print the wrong way round. The
+> message above the books says if it happened, and the Review tab names each
+> train to check. Exporting the Summary again with it ticked is always better.
 
 1. Make sure a **Control Cycle** exists for the date — and for the Metro and
    High Speed fleets too, if you want those books. A missing Control Cycle is
@@ -897,7 +898,7 @@ on the tab, set out every rule it follows.
 | *"“…” is a spreadsheet — this tab doesn’t read spreadsheets. …"* | An Excel file was dropped on the Weekend or Base diagrams tab. Drop the diagram prints Word document, or a text or CSV save of it. |
 | A card says *"No … diagrams in these reports — nothing to build."* | No diagrams for that fleet are in the paperwork. Nothing wrong — but in Genius, check a Control Cycle exists for that fleet. |
 | The High Speed sheet's arrivals side is empty | The day before's Summary and Detail were not dropped. Add them and the books are built again with the arrivals. |
-| *"This Diagram Summary was exported without “Show diagram sections” ticked …"* on the Review tab | The Genius setting was off. The books are built, but afternoon formations may be the wrong way round and this export cannot say which. Re-export with it ticked, or put them right with Reverse. |
+| *"This Diagram Summary was exported without “Show diagram sections” ticked …"* on the Review tab | The Genius setting was off. The books are built, and most mainline afternoon formations are worked out from the morning. The ones that could not be are named under *Order to check*, and may be the wrong way round. Re-export with it ticked, or check those and put them right with **Reverse**. |
 | Two units are the wrong way round | Look for the note above first. Otherwise look under *Order to check*: either the reports could not settle it, or the note says one unit's Position was left over from earlier in the day and how the tool settled it (*"… so 917 is taken as Position 2"*). If the entry is not there, the order came from the tables. Either way, press **Reverse** on the Unit order tab and tell us. |
 | A location has its own heading | A unit berthed somewhere the section list has never heard of. It is under *Locations and codes* — check where it should live. |
 | A train seems to be missing | Read *Left off the sheet* first. A unit that only turns round for under 65 minutes in the Plumstead, Bellingham, Gillingham Up, Hastings Park, St Leonards CET or Sevenoaks sidings — SG829 on its 5Z82, say — has no line there on purpose: it was not put away. Otherwise, note the diagram number and report it. |

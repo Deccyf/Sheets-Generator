@@ -400,7 +400,9 @@ const SHEETS_RULES = (() => {
         ["A.M.", "Where this unit goes to stand next during the day. A berth " +
                  "it only reaches in the evening and stands on into the night " +
                  "is the P.M. column's, even when it goes out again later and " +
-                 "comes back to it (RM013, put away at Ramsgate depot at 22 17)."],
+                 "comes back to it (RM013, put away at Ramsgate depot at 22 17). " +
+                 "One it reaches in the morning is always A.M., however late " +
+                 "it goes out again."],
         ["P.M.", "Where this unit is standing at the end of its day's work. " +
                  "A diagram that goes out a third time has two of those, and " +
                  "the column means a different one on each line: the lines " +
@@ -519,6 +521,18 @@ const SHEETS_RULES = (() => {
         "of their location: " + roads.map(([road, up]) =>
           road + " reads " + (up ? "lowest" : "highest") + " number first")
           .join("; ") + "." });
+    /* The road does not settle it where trains leave it by either end. */
+    const out = (env.outAsc || []).filter(r => !secs.length || secs.some(s => r.startsWith(s)));
+    if (has(out))
+      ord.push({ p: "Trains for the coast read the other way from trains for " +
+        "London, because they leave by the other end. Off " + list(out) +
+        " a train for Dover, Canterbury or Hastings reads lowest number first: " +
+        "RM901 leads the 05 22 to Dover from Monday to Thursday, and RM301 " +
+        "leads it on a Friday, whichever of them has number 1." });
+    if (env.neckTurn && inBook("GROVE PARK"))
+      ord.push({ p: "At Grove Park a formation that draws into the Up Headshunt " +
+        "and comes back out leaves the other way round, so it is printed the " +
+        "other way up. That is the 5S07 to Orpington, where SG815 leads SG814." });
     /* Position is the order it left the BERTH in. Where it backs into the
        platform and pulls out the same end, that order is stale by the time
        it leaves, and the sheet wants the order it leaves in. */
@@ -541,6 +555,13 @@ const SHEETS_RULES = (() => {
       "unit takes the place left over, and the Review tab says so each time. " +
       "If that still leaves it unclear, the order is printed as the numbers " +
       "give it and named on the Review tab." });
+    ord.push({ p: "If the Diagram Summary was exported without Show diagram " +
+      "sections ticked, it gives each unit one position number for the whole " +
+      "day, the morning's. A mainline train that has stayed together is then " +
+      "worked out from the way round it left in the morning, by counting the " +
+      "places it has turned round since. One made up of units from different " +
+      "morning trains cannot be, and is named on the Review tab. Ticking the " +
+      "setting is always better." });
     ord.push({ p: "Where a formation still comes out the wrong way round, we " +
       "hold the right answer in a list instead of guessing at it. Those are " +
       "corrections colleagues have given us and we have checked against the " +

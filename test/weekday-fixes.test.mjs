@@ -313,10 +313,11 @@ test("9c. the AM-only Summary note names the setting, briefly, with a › menu p
   const note = res.review.find(m => /Show diagram sections/.test(m));
   assert.equal(note,
     "This Diagram Summary was exported without “Show diagram sections” ticked, " +
-    "so it carries only the morning unit positions and afternoon formations may " +
-    "print the wrong way round. In Genius: File › Session Settings, tick it, and " +
-    "run the Summary again — or put the affected formations right with Reverse " +
-    "on the Unit order tab.");
+    "so it carries only the morning unit positions. Mainline afternoon formations " +
+    "were worked out from the morning ones; any that could not be are named under " +
+    "Order to check and may print the wrong way round. In Genius: File › Session " +
+    "Settings, tick it, and run the Summary again — or put those right with " +
+    "Reverse on the Unit order tab.");
 });
 
 test("9d. local order corrections are described as what they are, singular and plural", async () => {
@@ -649,4 +650,125 @@ test("the Metro sheet's ENDS is each row's own: back in for the morning is AM, t
   assert.equal(ends("SLADE GREEN", "5B11"), "SGU PM",
     "204 is not back in until 14 30, so its morning row reads where it finishes the night");
   assert.equal(ends("GROVE PARK", "5F36"), "SGU PM");
+});
+
+/* ---- the first week of the December 2026 timetable ----
+   What the depot marked up on the 14-18/12 sheets. The diagram numbers were
+   given to different work on Sunday 13/12, so what holds has to be a rule of
+   the road the train takes and not a list of numbers. */
+const st5 = (code, arr, dep, hc, ev) => ({ code, arr, dep, hc, ev });
+const built5 = async (day, date = "15/12/26") => {
+  const { geniusPairCsv } = await import("./helpers/synth.mjs");
+  const p = geniusPairCsv(day), on = s => s.replaceAll("03/08/26", date);
+  return G.build([on(p.summary), on(p.detail)]);
+};
+const order5 = (r, sec, hc) => {
+  const e = (r.secsByDay[Object.keys(r.labels)[0]].get(sec) || []).find(x => (x.headcode || "").startsWith(hc) || fmt(x) === hc);
+  return e ? e.units.map(u => u.diag).join("/") : "(no row)";
+};
+const DVP_0522 = [st5("ASHFDNS", "", "04:45", "5R02"), st5("ASHFDYW", "04:56", "05:05", "5R02"),
+  st5("ASHFKY", "05:10", "05:22", "2R02"), st5("DOVERP", "05:51", "06:08", "2W89"),
+  st5("ASHFKY", "06:40", "06:46", "2W89"), st5("CANONST", "08:08", "08:30", "5J89"),
+  st5("GRVPCSD", "08:57", "15:55", "5F85", "#"), st5("CANONST", "16:17", "16:41", "1G85"),
+  st5("DOVERP", "18:41", "", "")];
+const secs2 = (am, pm) => [
+  { units: "", pos: am, start: "04:45", from: "ASHFDNS", to: "GRVPCSD", end: "08:57" },
+  { units: "", pos: pm, start: "15:55", from: "GRVPCSD", to: "DOVERP", end: "18:41" }];
+
+test("Ashford Down Sidings to Dover reads lowest Position first, and to London highest", async () => {
+  /* RM301 leads RM901 to Dover on a Friday and RM901 leads the three of them
+     the rest of the week: Position 1 both times. A correction from the summer
+     timetable covered the pair as two of its three and printed 901 first. */
+  const fri = await built5([{ code: "RM301", fleet: "375/3", stops: DVP_0522, rows: secs2(1, 2) },
+                            { code: "RM901", fleet: "375/9", stops: DVP_0522, rows: secs2(2, 1) }], "18/12/26");
+  assert.equal(order5(fri, "ASHFORD", "05 22"), "301/901", "901 is the rear unit to Dover");
+  assert.equal(order5(fri, "GROVE PARK", "15+55"), "901/301", "and leads out of Grove Park, as it was put right by hand");
+  const tue = await built5([{ code: "RM901", fleet: "375/9", stops: DVP_0522, rows: secs2(1, 3) },
+                            { code: "RM902", fleet: "375/9", stops: DVP_0522, rows: secs2(2, 2) },
+                            { code: "RM301", fleet: "375/3", stops: DVP_0522, rows: secs2(3, 1) }]);
+  assert.equal(order5(tue, "ASHFORD", "05 22"), "901/902/301");
+  assert.equal(order5(tue, "GROVE PARK", "15+55"), "301/902/901");
+  const up = ["GT107", "GT108"].map((code, i) => ({ code, fleet: "377/5", pos: i + 1, stops: [
+    st5("ASHFDNS", "", "06:20", "5A10"), st5("ASHFKY", "06:30", "06:40", "2A10"), st5("CHRX", "08:10", "", "")] }));
+  assert.equal(order5(await built5(up), "ASHFORD", "06 40"), "108/107", "for London the section's rule stands");
+});
+
+test("the corrections for the old timetable stop with it", async () => {
+  const day = [{ code: "RM301", fleet: "375/3", stops: DVP_0522, rows: secs2(1, 2) },
+               { code: "RM901", fleet: "375/9", stops: DVP_0522, rows: secs2(2, 1) }];
+  const before = await built5(day, "11/12/26"), after = await built5(day, "18/12/26");
+  assert.equal(order5(before, "GROVE PARK", "15+55"), "301/901", "a date in the old one still has them");
+  assert.equal(order5(after, "GROVE PARK", "15+55"), "901/301", "one in the new one goes by the reports");
+  assert.deepEqual(Object.keys(after.rules.shipped), [], "and the Rules tab lists none in force");
+  // a correction made on this computer is somebody's own, whatever the date
+  const { geniusPairCsv } = await import("./helpers/synth.mjs");
+  const p = geniusPairCsv(day), on = s => s.replaceAll("03/08/26", "18/12/26");
+  const mine = await G.build([on(p.summary), on(p.detail)], { orderFix: { "GROVE PARK|301,901": ["301", "901"] } });
+  assert.equal(order5(mine, "GROVE PARK", "15+55"), "301/901");
+});
+
+test("out through the Grove Park Up Headshunt the formation leaves the other way round", async () => {
+  // SG814/815 on the 5S07: SG815 leads to Orpington. Straight out of the same road, Position 1 leads.
+  const via = ["SG814", "SG815"].map((code, i) => ({ code, fleet: "376/0", pos: i + 1, stops: [
+    st5("GRVPKUS", "", "05:12", "5S07"), st5("GRVPUHS", "05:16", "05:25", "5S07"), st5("GRVPK", "05:31", "05:31", "5S07"),
+    st5("ORPNGTN", "05:40", "05:54", "2F07"), st5("CANONST", "06:29", "", "")] }));
+  assert.equal(order5(await built5(via), "GROVE PARK", "5S07"), "815/814");
+  const straight = ["SG816", "SG817"].map((code, i) => ({ code, fleet: "376/0", pos: i + 1, stops: [
+    st5("GRVPKUS", "", "05:22", "5V12"), st5("NWCROSS", "05:36", "05:50", "5V13"), st5("HAYS", "06:20", "", "")] }));
+  assert.equal(order5(await built5(straight), "GROVE PARK", "5V12"), "816/817");
+});
+
+test("Tonbridge to Hastings reads lowest Position first", async () => {
+  // RM035/036 on the 05+08: both days' sheets were put right to 036 first
+  const day = [["RM035", 2], ["RM036", 1]].map(([code, pos]) => ({ code, pos, stops: [
+    st5("TONBDG", "", "05:08", "5H59"), st5("TUNWELL", "05:15", "05:15", "5H59"), st5("HASTING", "05:52", "06:45", "1H60"),
+    st5("CHRX", "08:36", "", "")] }));
+  assert.equal(order5(await built5(day), "TONBRIDGE", "5H59"), "036/035");
+});
+
+test("a unit into Victoria for the morning and out again late finishes where the late working leaves it", async () => {
+  /* Still on the berth at 20 00, so it was taken for the night's and the PM
+     column said VIC. It is the morning's berth, and the AM column says so. */
+  const late = [{ code: "RM045", pos: 1, stops: [
+    st5("RAMSGTE", "", "06:20", "1P20"), st5("VICTRIE", "08:40", "08:55", "5P20"),
+    st5("VICTGCS", "09:20", "21:50", "5S90", "#"), st5("VICTRIE", "21:56", "22:10", "2S90"),
+    st5("FAVRSHM", "23:40", "23:45", "5S90"), st5("FAVRUPS", "23:48", "", "")] }];
+  const r = await built5(late), secs = r.secsByDay[Object.keys(r.labels)[0]];
+  const u = sec => (secs.get(sec) || []).map(e => (e.units[0].am || "-") + "/" + (e.units[0].pm || "-")).join();
+  assert.equal(u("RAMSGATE"), "VIC/FAV", "AM Victoria, PM Faversham");
+  assert.equal(u("VICTORIA"), "-/FAV");
+  // in for the evening, it is the night's berth as before (RM301 at Ramsgate)
+  const eve = [{ code: "RM045", pos: 1, stops: [
+    st5("RAMSGTE", "", "06:20", "1P20"), st5("VICTRIE", "18:40", "18:55", "5P20"),
+    st5("VICTGCS", "19:20", "21:50", "5S90", "#"), st5("VICTRIE", "21:56", "22:10", "2S90"),
+    st5("FAVRSHM", "23:40", "23:45", "5S90"), st5("FAVRUPS", "23:48", "", "")] }];
+  const e = await built5(eve), s2 = e.secsByDay[Object.keys(e.labels)[0]];
+  assert.equal(s2.get("RAMSGATE")[0].units[0].pm, "VIC");
+});
+
+test("a Summary without diagram sections: the afternoon is worked out from the morning, or named", async () => {
+  /* Wednesday 16/12 and Friday 18/12 were exported without "Show diagram
+     sections", so every unit had its morning Position all day and most of
+     Grove Park's afternoon printed the wrong way round. GT111/112: into
+     Cannon Street, out to the depot, back out to Cannon Street - two turns,
+     so the order they left Ashford in. RM301/901 go by Dover as well: three. */
+  const run = (hc1, hc2, out) => [st5("ASHFDNS", "", out, hc1), st5("ASHFKY", "06:50", "07:10", hc2),
+    st5("TONBDG", "07:44", "07:46", hc2), st5("GRVPK", "08:11", "08:11", hc2), st5("CANONST", "08:31", "08:42", "5J61"),
+    st5("GRVPCSD", "09:16", "17:30", "5F81", "#"), st5("CANONST", "17:57", "18:11", "1G91"), st5("RAMSGTE", "20:15", "", "")];
+  const one = (code, pos, stops, fleet) => ({ code, pos, stops, fleet });
+  const mixed = (hc, from) => [st5(from, "", "05:30", hc), st5("CHRX", "08:00", "08:30", "5J70"),
+    st5("GRVPKDS", "09:00", "16:59", "5F95", "#"), st5("CANONST", "17:20", "17:40", "1H95"), st5("TONBDG", "18:30", "", "")];
+  const r = await built5([
+    one("GT111", 1, run("5W91", "1W91", "06:42"), "377/5"), one("GT112", 2, run("5W91", "1W91", "06:42"), "377/5"),
+    one("RM301", 1, DVP_0522, "375/3"), one("RM901", 2, DVP_0522, "375/9"),
+    one("RM014", 1, mixed("2X14", "DOVERP")), one("RM911", 1, mixed("2X11", "RAMSGTE"), "375/9")], "18/12/26");
+  assert.equal(r.amOnly, true, "the page is told, so the status line can say it");
+  assert.equal(order5(r, "ASHFORD", "07 10"), "112/111");
+  assert.equal(order5(r, "GROVE PARK", "17+30"), "112/111", "two turns: as they left Ashford");
+  assert.equal(order5(r, "ASHFORD", "05 22"), "301/901");
+  assert.equal(order5(r, "GROVE PARK", "15+55"), "901/301", "three turns: the other way up");
+  // two units that were never one train until now: nothing to work it out from
+  const unsure = r.review.filter(m => /cannot be worked out/.test(m));
+  assert.equal(unsure.length, 1, unsure.join(" | "));
+  assert.match(unsure[0], /^GROVE PARK 16\+59 \((014\+911|911\+014)\)/);
 });

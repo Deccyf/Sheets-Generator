@@ -73,6 +73,8 @@ function envFor(book) {
     posAsc: [...prof.posAsc],
     roadPosAsc: prof.roadPosAsc ? [...prof.roadPosAsc] : [],
     platformTurn: Object.keys(D.PLATFORM_TURN),
+    outAsc: prof.outAsc ? [...prof.outAsc.keys()] : [],
+    neckTurn: !!prof.neckTurn,
     firstDep: [...(prof.firstDep || [])].sort(),
     firstDepAll: !!prof.firstDepAll,
     ecsOnlyOk: [...(prof.ecsOnlyOk || [])].sort(),
@@ -86,7 +88,9 @@ function envFor(book) {
     breakGap: X.BREAK_GAP,
     hsDepots: [...ctx.SHEETS_HS.DEPOTS],
     gpSplit: book.profile === 0,
-    orderFix: D.ORDER_FIX,
+    // the handout is for today's timetable, and the shipped corrections ended
+    // with the last one (ORDER_FIX_UNTIL)
+    orderFix: {},
   };
 }
 

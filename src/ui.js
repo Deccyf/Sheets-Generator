@@ -55,8 +55,14 @@ const MSG = {
   reading: "Reading the reports …",
   readingFiles: names => "Reading " + names.join(", ") + " …",
   writing: "Writing the books …",
-  built: (labels, review, moved, edits) =>
+  built: (labels, review, moved, edits, amOnly) =>
     "Books built for " + labels + " — look them over below, then save." +
+    /* said here and not only on the Review tab: twice in one week the books
+       went out with the afternoon the wrong way round and the note unread */
+    (amOnly ? " The Diagram Summary was exported without “Show diagram sections” " +
+              "ticked, so some afternoon formations may be the wrong way round — " +
+              "tick it in File › Session Settings and export it again, or check " +
+              "the ones named on the Review tab." : "") +
     (moved ? " The plan has changed since a book for this date was saved on " +
              "this computer — the changes are listed first on each Review tab." : "") +
     (review ? " " + review + " to review — see each book's Review tab."
@@ -492,6 +498,8 @@ function rulesEnv(b, res, secNames) {
     posAsc: [...prof.posAsc],
     roadPosAsc: prof.roadPosAsc ? [...prof.roadPosAsc] : [],
     platformTurn: Object.keys(SHEETS_DATA.PLATFORM_TURN),
+    outAsc: prof.outAsc ? [...prof.outAsc.keys()] : [],
+    neckTurn: !!prof.neckTurn,
     firstDep: [...(prof.firstDep || [])].sort(),
     firstDepAll: !!prof.firstDepAll,
     ecsOnlyOk: [...(prof.ecsOnlyOk || [])].sort(),
@@ -1182,7 +1190,7 @@ const panels = {};
     P.showBars(books.length > 0, labels);
     P.restoreFocus(state);
     const n = res.review.length, ed = editCount();
-    say(MSG.built(labels, n, movedCount, ed),
+    say(MSG.built(labels, n, movedCount, ed, res.amOnly),
         (movedCount || n || ed) ? "warn" : "go");
   }
 

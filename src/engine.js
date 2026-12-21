@@ -98,7 +98,11 @@ function finalBerth(stops, stints){
   const last = stops[stops.length - 1].loc;
   if (!stints.length) return {loc: last, insteadOf: null};
   const bs = stops[stints[stints.length - 1][0]];
-  if (bs.loc !== last && bs.dep !== null && sortkey(bs.dep) >= PM_BREAK)
+  /* In before the cutoff, it is the morning's berth and not the night's: a
+     unit put away at Victoria at 09 20 and out again at 22 00 finishes where
+     that last working leaves it, not at Victoria. */
+  if (bs.loc !== last && bs.dep !== null && sortkey(bs.dep) >= PM_BREAK &&
+      (bs.arr === null || bs.arr === undefined || sortkey(bs.arr) >= AM_CUTOFF))
     return {loc: bs.loc, insteadOf: last};
   return {loc: last, insteadOf: null};
 }

@@ -385,8 +385,8 @@ export const REVERSED_ORDER_SUMMARY = [
   "VC902,Covered,377/5,,0,10/08/2026 06:00,2,5N89,VICTGCS,10/08/2026 07:40,ASHFKY,56,,,,,,VC902,,",
   "RG903,Covered,375/6,,0,10/08/2026 06:00,1,5A14,RAMSGTD,10/08/2026 07:30,ASHFKY,38,,,,,,RG903,,",
   "RG904,Covered,375/6,,0,10/08/2026 06:00,2,5A14,RAMSGTD,10/08/2026 07:30,ASHFKY,38,,,,,,RG904,,",
-  "AF905,Covered,375/6,,0,10/08/2026 06:00,1,5A20,ASHFDNS,10/08/2026 07:20,DOVERP,30,,,,,,AF905,,",
-  "AF906,Covered,375/6,,0,10/08/2026 06:00,2,5A20,ASHFDNS,10/08/2026 07:20,DOVERP,30,,,,,,AF906,,",
+  "AF905,Covered,375/6,,0,10/08/2026 06:00,1,5A20,ASHFDNS,10/08/2026 07:20,TONBDG,30,,,,,,AF905,,",
+  "AF906,Covered,375/6,,0,10/08/2026 06:00,2,5A20,ASHFDNS,10/08/2026 07:20,TONBDG,30,,,,,,AF906,,",
   "MT907,Covered,465/9,,0,10/08/2026 06:00,1,5C40,SLADEGD,10/08/2026 07:00,CANONST,18,,,,,,MT907,,",
   "MT908,Covered,465/9,,0,10/08/2026 06:00,2,5C40,SLADEGD,10/08/2026 07:00,CANONST,18,,,,,,MT908,,",
   // 013/014 off the Dover Priory sidings: the section rule says lowest
@@ -413,7 +413,7 @@ export const REVERSED_ORDER_DETAIL = [
   ]),
   ...["AF905", "AF906"].flatMap(d => [
     orderLeg(d, 30, "ASHFDNS", "Ashford Down Sidings", "06:00:00", "5A20", "ASHFKY", "Ashford", "06:10:00"),
-    orderLeg(d, 30, "ASHFKY", "Ashford", "06:20:00", "2A20", "DOVERP", "Dover Priory", "07:20:00"),
+    orderLeg(d, 30, "ASHFKY", "Ashford", "06:20:00", "2A20", "TONBDG", "Tonbridge", "07:20:00"),
   ]),
   ...["MT907", "MT908"].flatMap(d => [
     orderLeg(d, 18, "SLADEGD", "Slade Green T&R.S.M.D", "06:00:00", "5C40", "SLADEGN", "Slade Green", "06:10:00"),
@@ -674,10 +674,10 @@ export const ASHFORD_ROADS_SUMMARY = [
   "Start Location,End Time,End Location,Distance,First Train Note," +
   "Start Stock,Last Train,Last Train Note,End Stock,Pre-assignment," +
   "Diagram Comments,Coverage Notes",
-  "AD951,Covered,375/6,,0,10/08/2026 06:00,1,5A60,ASHFDNS,10/08/2026 07:20,DOVERP,30,,,,,,AD951,,",
-  "AD952,Covered,375/6,,0,10/08/2026 06:00,2,5A60,ASHFDNS,10/08/2026 07:20,DOVERP,30,,,,,,AD952,,",
-  "AU953,Covered,375/6,,0,10/08/2026 06:30,1,5A62,ASHFUPS,10/08/2026 07:50,DOVERP,30,,,,,,AU953,,",
-  "AU954,Covered,375/6,,0,10/08/2026 06:30,2,5A62,ASHFUPS,10/08/2026 07:50,DOVERP,30,,,,,,AU954,,",
+  "AD951,Covered,375/6,,0,10/08/2026 06:00,1,5A60,ASHFDNS,10/08/2026 07:20,TONBDG,30,,,,,,AD951,,",
+  "AD952,Covered,375/6,,0,10/08/2026 06:00,2,5A60,ASHFDNS,10/08/2026 07:20,TONBDG,30,,,,,,AD952,,",
+  "AU953,Covered,375/6,,0,10/08/2026 06:30,1,5A62,ASHFUPS,10/08/2026 07:50,TONBDG,30,,,,,,AU953,,",
+  "AU954,Covered,375/6,,0,10/08/2026 06:30,2,5A62,ASHFUPS,10/08/2026 07:50,TONBDG,30,,,,,,AU954,,",
 ].join("\r\n");
 
 export const ASHFORD_ROADS_DETAIL = [
@@ -686,11 +686,11 @@ export const ASHFORD_ROADS_DETAIL = [
   "Cumulative Fuel Miles,End Tiploc,End Location Name,End Time,Off Diagram,Works",
   ...["AD951", "AD952"].flatMap(d => [
     orderLeg(d, 30, "ASHFDNS", "Ashford Down Sidings", "06:00:00", "5A60", "ASHFKY", "Ashford", "06:10:00"),
-    orderLeg(d, 30, "ASHFKY", "Ashford", "06:20:00", "2A60", "DOVERP", "Dover Priory", "07:20:00"),
+    orderLeg(d, 30, "ASHFKY", "Ashford", "06:20:00", "2A60", "TONBDG", "Tonbridge", "07:20:00"),
   ]),
   ...["AU953", "AU954"].flatMap(d => [
     orderLeg(d, 30, "ASHFUPS", "Ashford Up Sidings", "06:30:00", "5A62", "ASHFKY", "Ashford", "06:40:00"),
-    orderLeg(d, 30, "ASHFKY", "Ashford", "06:50:00", "2A62", "DOVERP", "Dover Priory", "07:50:00"),
+    orderLeg(d, 30, "ASHFKY", "Ashford", "06:50:00", "2A62", "TONBDG", "Tonbridge", "07:50:00"),
   ]),
 ].join("\r\n");
 
@@ -713,8 +713,8 @@ export const TIMED_FIX_DETAIL = [
   "Cumulative Fuel Miles,End Tiploc,End Location Name,End Time,Off Diagram,Works",
   ...["RM101", "RM102"].flatMap(d => [
     orderLeg(d, 90, "ASHFDNS", "Ashford Down Sidings", "04:55:00", "5A02", "ASHFKY", "Ashford", "05:00:00"),
-    orderLeg(d, 90, "ASHFKY", "Ashford", "05:05:00", "2A06", "DOVERP", "Dover Priory", "06:05:00"),
-    orderLeg(d, 90, "DOVERP", "Dover Priory", "13:00:00", "2A40", "ASHFKY", "Ashford", "14:00:00"),
+    orderLeg(d, 90, "ASHFKY", "Ashford", "05:05:00", "2A06", "TONBDG", "Tonbridge", "06:05:00"),
+    orderLeg(d, 90, "TONBDG", "Tonbridge", "13:00:00", "2A40", "ASHFKY", "Ashford", "14:00:00"),
     orderLeg(d, 90, "ASHFKY", "Ashford", "14:10:00", "5A52", "ASHFDNS", "Ashford Down Sidings", "14:20:00"),
     orderLeg(d, 90, "ASHFDNS", "Ashford Down Sidings", "15:43:00", "5A54", "DOVERP", "Dover Priory", "16:50:00"),
   ]),

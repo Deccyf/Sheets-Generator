@@ -4,6 +4,58 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.0 — 21 December 2026 — the first week of the new timetable, put right
+
+From the depot's marked-up sheets for 14-18/12 and the 15/12 reports.
+
+**Afternoon formations the wrong way round (GT115/117, GT111/112,
+RM301/901, and more).** Wednesday's and Friday's Diagram Summaries were
+exported without *Show diagram sections* ticked, so every unit carried its
+morning Position all day. Collapsing Tuesday's Summary the same way
+reproduces Wednesday's sheet in 85 of its 86 formations. The tool said so on
+the Review tab, where it was missed. Two changes:
+
+- The message above the books says it as well.
+- Mainline afternoon orders are now worked out from the morning's: take the
+  order the train left in, count the places it has turned round since, and
+  turn it over for each (`TRAIN_TURNS`, `orderFromBefore`). This works only
+  for units that have been one train all the way. On the 15/12 reports it
+  takes 18 wrong orders to 5, and all 5 are named on the Review tab. None of
+  the orders it works out differs from the sectioned export. That export is
+  also what the station table was checked against; no other day has been
+  tried.
+
+The tool's own notes called these orders unrecoverable. They are not, where a
+train stays together.
+
+**RM301/RM901 on Fridays.** The summer timetable's correction for 301, 902
+and 901 was also applied when only two of them ran, and turned the Friday
+pair round at both Ashford and Grove Park. The shipped corrections are now
+used only for dates up to 12 December 2026 (`ORDER_FIX_UNTIL`): the new
+timetable gave the diagram numbers to different work. Corrections made with
+Reverse on a computer still count for any date.
+
+**Ashford to the coast.** Off the Down Sidings to Dover the lowest Position
+leads (`outAsc`). This was suggested for the 03+52 in September and turned
+down, because it disagreed with the correction for the 05 22. The depot now
+says the correction was the wrong one. Tonbridge to Hastings is the same: the
+05+08 was put right to RM036 first on both days it ran as a pair.
+
+**SG814/SG815.** The 5S07 goes out through the Up Headshunt and leaves the
+other way round, so SG815 leads. SG805/806 had a correction for this same
+train, which stopped matching when the numbers changed. It is now a rule of
+the headshunt (`neckTurn`).
+
+**"VIC finishes" that were not.** A unit put away at Victoria in the morning
+and not out again until after 20 00 was still berthed at 20 00, so VIC was
+taken for its night berth. A berth reached before 14 00 is now always the AM
+one, and the PM column is where the late working leaves it. Weekday books,
+weekend books and the Metro's ENDS alike. No unit does this in the 15/12
+reports, so it is tested on made-up days only.
+
+On the 15/12 reports exported properly, two rows change from 3.36.0: the
+05+25 (815, 814) and the Tonbridge 05+08 (036, 035).
+
 ## 3.36.0 — 7 December 2026 — the Metro on the shortages list
 
 The Shortages & variations list read only the Mainline's RM and GT

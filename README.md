@@ -271,11 +271,21 @@ repeated here. The shape of it:
   POS numbers come off that leg's formation, because a unit that turns
   round inside its own section is a different way up a few minutes later
   (3.2.3). The destination stays with the service the row forms.
-- **Which unit prints first.** Each section reads from one end
-  (`posAsc`, with `roadPosAsc` for a road that faces the other way); a
-  formation that turned round in the platform prints the other way up; the
-  hand-marked corrections (`ORDER_FIX`) override the position numbers where
-  the depot has said so. Two units on one Position are settled when one of
+- **Which unit prints first.** Position 1 leads as a train leaves its berth,
+  and each change of ends after that turns it round. Each section reads from
+  one end (`posAsc`, with `roadPosAsc` for a road that faces the other way
+  and `outAsc` for a road trains leave by either end: Ashford Down Sidings
+  and Tonbridge, for the coast); a formation that turned round in the
+  platform (`PLATFORM_TURN`) or in a headshunt (`neckTurn`) prints the other
+  way up. The hand-marked corrections (`ORDER_FIX`) override the position
+  numbers up to `ORDER_FIX_UNTIL`, the end of the timetable whose diagram
+  numbers they name; corrections made on a computer have no end date. A
+  Summary with no diagram sections has only the morning's Positions
+  (`startOfDayOnly`), so mainline orders later in the day are carried
+  forward from the last departure those units made as one train, turned over
+  for each place in `TRAIN_TURNS` on the way (`orderFromBefore`); where they
+  parted since, or a place is not in the table, the entry is named for
+  review. Two units on one Position are settled when one of
   the numbers is stale: Genius gives a unit put away at a berth (`#`) a new
   section and a fresh Position as it leaves, while the unit beside it keeps
   its section's old one (RM308/RM917 out of Victoria Grosvenor sidings). The
@@ -650,7 +660,7 @@ the tables to the legacy build and to each other.
 | `DEST_TLC` | Destination name → three-letter code for column A. |
 | `NON_BERTH_VISIT`, `SIDING_CLASS_RE` | Which locations never count as berths; what a siding looks like by name. |
 | `MAIN_ORDER` / `METRO_ORDER` / `HS_ORDER`, `HEADCODE_SECTIONS`, `SIDING_NOTES`, `END_STYLE`, `GP_ROAD`, `DAY_SHEET` | Section order per book, which sections quote headcodes, the siding notes, the end-marker styles, Grove Park road labels, the day-tab names. |
-| `CODE2NAME`, `STABLE_CODES`, `MINOR_SPUR`, `MINOR_SPUR_NAMES`, `NAME_CODE`, `FIX_CODE`, `PROFILES_G`, `END_MARKERS_GENIUS`, `GROUP_EXTRA`, `ORDER_FIX`, `PLATFORM_TURN`, `ROUTE_BY_HC` | Genius location codes → names, which codes are stabling, the turnround sidings needing a long stay (Plumstead among them) and their names for the Rules tab, hand-learned code corrections, the fleet profiles, the end-lead rules, section members that are not berths, the hand-marked unit orders, the platform-turn sections, the route-by-headcode rules. |
+| `CODE2NAME`, `STABLE_CODES`, `MINOR_SPUR`, `MINOR_SPUR_NAMES`, `NAME_CODE`, `FIX_CODE`, `PROFILES_G`, `END_MARKERS_GENIUS`, `GROUP_EXTRA`, `ORDER_FIX`, `ORDER_FIX_UNTIL`, `PLATFORM_TURN`, `TRAIN_TURNS`, `ROUTE_BY_HC` | Genius location codes → names, which codes are stabling, the turnround sidings needing a long stay (Plumstead among them) and their names for the Rules tab, hand-learned code corrections, the fleet profiles, the end-lead rules, section members that are not berths, the hand-marked unit orders, the platform-turn sections, the route-by-headcode rules. |
 | `DEST_CODE`, `BERTH_CODE`, `NOTE_FROM_BERTH`, `BASE_STABLING`, `TRANSIT`, `MANUAL_LOC`, `STATION_TABLE`, `END_MARKERS_PRINTS`, `PROFILES` | The weekend engine's curated code tables, siding notes, stabling set, transit-only places, manual locations, the station-name → CRS resolver table, the prints' end-marker rules, and the fleet profiles (derived from `PROFILES_G`). |
 | `PLACE_NAMES`, `NON_BERTH_PRINTS` | The prints' place abbreviations spelt out, and the shunt points that are not berths — used by the analyser. |
 

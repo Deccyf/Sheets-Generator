@@ -6,7 +6,8 @@
    the weekend engine's own station resolver for every code. */
 const GENIUS = (() => {
   const { CODE2NAME, GROUP_EXTRA, STABLE_CODES, NAME_CODE, FIX_CODE,
-          MINOR_SPUR, BERTH_AREAS, PROFILES_G, ORDER_FIX, PLATFORM_TURN,
+          MINOR_SPUR, BERTH_AREAS, PROFILES_G, ORDER_FIX, ORDER_FIX_UNTIL,
+          PLATFORM_TURN, TRAIN_TURNS,
           routeRule } = SHEETS_DATA;
   const END_MARKERS = SHEETS_DATA.END_MARKERS_GENIUS;
   /* sorted diagram list -> the places an order was written down for it.
@@ -712,7 +713,74 @@ const GENIUS = (() => {
        keeps the exact shape the golden test pins). */
     const posFrom = new WeakMap();
     // per-unit derivations
-    for (const e of entries.values()) {
+    /* Does this train leave by the end that reads lowest Position first? The
+       road alone does not settle it: Ashford's Down Sidings face London and the
+       coast (outAsc in the fleet profiles). */
+    function leavesAsc(e, road, blocks) {
+      const rule = road !== null && prof.outAsc ? prof.outAsc.get(road) : undefined;
+      if (!rule || !blocks.length) return false;
+      return blocks.every(x => {
+        const { stops } = meta.get(x.diag), at = stops[x.li];
+        let to = null;
+        for (let k = x.li + 1; k < stops.length && to === null; k++)
+          if (stops[k].code !== at.code) to = stops[k].code;
+        return at.code === rule.via && rule.to.has(to);
+      });
+    }
+    /* ---- the afternoon's order from the morning's ----
+       How many times a unit changed ends between leaving one place and
+       leaving another: 0 or 1 for each stop on the way, and null as soon as
+       one of them is somewhere the tables cannot answer for. */
+    const roadOf = c => GP_DEPOT.has(c) ? "GRVPK" : c;
+    function turnAt(stops, k) {
+      const s = stops[k];
+      if (TRAIN_TURNS.ends.has(s.code)) return 1;
+      if (TRAIN_TURNS.necks.has(s.code)) return s.arr !== null && s.dep !== null && s.dep > s.arr ? 1 : 0;
+      const a = stops[k - 1] ? roadOf(stops[k - 1].code) : null;
+      const b = stops[k + 1] ? roadOf(stops[k + 1].code) : null;
+      if (a === null || b === null) return null;
+      if (a === b) return 1;
+      const side = TRAIN_TURNS.sides[s.code];
+      if (side && side[a] && side[b]) return side[a] === side[b] ? 1 : 0;
+      /* One headcode all the way through is one train that did not change
+         ends. An empty one can, at a place with yards either side of it, so
+         where the table names the place only a passenger train is taken so. */
+      const through = s.hcIn && s.hcIn === s.hcOut && !isStabling(s);
+      return through && (!side || /^[12]/.test(s.hcOut)) ? 0 : null;
+    }
+    /* The order these units are in as they leave here, given only the order
+       they left somewhere else in earlier today: the same if they have changed
+       ends an even number of times since, the other way up if odd. They have to
+       have been one train every step of the way - the same workings at the same
+       minutes - because a unit that parts and joins again may join the other
+       end. null where that, or a turn, cannot be settled. */
+    const ordered = [];
+    function orderFromBefore(e, blocks) {
+      const path = (d, a, b) => meta.get(d).stops.slice(a, b + 1)
+        .map(s => s.code + "/" + s.dep + "/" + s.hcOut).join(" ");
+      for (let i = ordered.length - 1; i >= 0; i--) {
+        const was = ordered[i], from = blocks.map(x => was.blocks.find(y => y.diag === x.diag));
+        if (!from.every(Boolean) || !from.every((y, j) => y.li < blocks[j].li)) continue;
+        const p0 = path(blocks[0].diag, from[0].li, blocks[0].li);
+        if (!blocks.every((x, j) => path(x.diag, from[j].li, x.li) === p0)) return null;
+        if (was.unsure) return null;
+        const { stops } = meta.get(blocks[0].diag);
+        let n = 0;
+        for (let k = from[0].li + 1; k <= blocks[0].li; k++) {
+          const t = turnAt(stops, k);
+          if (t === null) return null;
+          n += t;
+        }
+        const order = was.blocks.map(y => y.diag).filter(d => blocks.some(x => x.diag === d));
+        return n % 2 ? order.reverse() : order;
+      }
+      return null;
+    }
+    /* In time order where one row's order is worked out from an earlier one's;
+       otherwise as they were found, which is what every other export prints. */
+    const walk = fx.amOnly && prof.bucket === "main"
+      ? [...entries.values()].sort((a, b) => a.tmin - b.tmin) : [...entries.values()];
+    for (const e of walk) {
       const blocks = [];
       for (const u of e.units) {
         const m = meta.get(u.diag);
@@ -755,8 +823,15 @@ const GENIUS = (() => {
            Dover Priory 06 45 row carried RE in the AM column for a berth it
            does not reach until the evening. The rest of the rule is
            unchanged: the PM column was already RE either way. */
+        /* ...and it has to be the EVENING's berth. A unit put away at
+           Victoria at 09 20 that does not go out again until ten at night is
+           still on it at 20 00, and read VIC in the PM column when it
+           finished somewhere else altogether. In before the cutoff it is the
+           unit's morning berth, which the AM column already says; the PM one
+           is wherever the late working leaves it. */
         const lateBerth = !!stints.length &&
-          lb.dep !== null && dayT(lb.dep) >= PM_BREAK;
+          lb.dep !== null && dayT(lb.dep) >= PM_BREAK &&
+          (lb.arr === null || dayT(lb.arr) >= AM_CUTOFF);
         const lateMove = lateBerth &&
           (worksAfter || sameArea(areaOf(lb), areaOf(lastStop)) ||
            !isStabling(lastStop));
@@ -789,9 +864,7 @@ const GENIUS = (() => {
           E = fc;
           // The berth the unit sits on into the night is its PM one wherever
           // it ends up afterwards, so the AM column stays empty for it.
-          if (lateBerth && u.si + 1 === stints.length - 1 &&
-              (prof.firstDepAll || lb.arr === null ||
-               dayT(lb.arr) >= AM_CUTOFF)) D = "";
+          if (lateBerth && u.si + 1 === stints.length - 1) D = "";
         }
         /* ENDS on the Metro sheet is this row's, not the diagram's: where
            the unit goes into a depot next. In before AM_CUTOFF is its morning
@@ -875,6 +948,14 @@ const GENIUS = (() => {
             turn = (sf && st) ? sf === st : null;
           }
         }
+        /* The same thing in a headshunt: it stands there and comes back out
+           the way it went in, so it leaves the other way round (neckTurn). */
+        if (prof.neckTurn) {
+          const lim = Math.min(u.leaveIdx, sb2);
+          for (let i = sa2 + 1; i <= lim && i < stops.length; i++)
+            if (prof.neckTurn.has(stops[i].code) && stops[i].arr !== null &&
+                stops[i].dep !== null && stops[i].dep > stops[i].arr) turn = !turn;
+        }
         const blk = { diag: u.diag, si: u.si, exitIdx: u.exitIdx,
                       endsRow, miles, mg, hl, turn,
                       /* the stint's first and last stop, as indices into
@@ -882,7 +963,7 @@ const GENIUS = (() => {
                          allocations sheet reads where this part of the day
                          ends, what it arrives on and what it passes, off the
                          same stops the row was cut from */
-                      sa: sa2, sb: sb2,
+                      sa: sa2, sb: sb2, li: u.leaveIdx,
                       pos: posAt(sums, e.tmin), D, E,
                       cls: prof.fleets[sum.fleet], paxAfter, shunted,
                       later: later.length > 0 };
@@ -901,7 +982,7 @@ const GENIUS = (() => {
       const road = e.origins.size === 1 ? [...e.origins][0] : null;
       const byRoad = road === null ? undefined
         : (prof.roadPosAsc || new Map()).get(road);
-      const asc = byRoad === undefined ? prof.posAsc.has(e.sec) : byRoad;
+      const asc = leavesAsc(e, road, blocks) || (byRoad === undefined ? prof.posAsc.has(e.sec) : byRoad);
       /* A formation that turned round in the platform prints the other way
          up from the section's or road's usual direction: the Position column
          gave the order it left the berth in, and the sheet wants the order it
@@ -954,9 +1035,16 @@ const GENIUS = (() => {
         blocks.sort((x, y) => (pe(x) - pe(y)) || byDiag(y, x));
       else
         blocks.sort((x, y) => (pe(y) - pe(x)) || byDiag(x, y));
+      /* No Position for this working at all, only the morning's: work it out
+         from the order these units last left somewhere in (see orderFromBefore). */
+      const stale = fx.amOnly && prof.bucket === "main" && blocks.length > 1 &&
+        blocks.some(x => x.si > 0);
+      const workedOut = stale ? orderFromBefore(e, blocks) : null;
+      if (workedOut) blocks.sort((x, y) => workedOut.indexOf(x.diag) - workedOut.indexOf(y.diag));
+      if (stale) e.unsure = !workedOut;
       /* Called at the platform but a side is not in the table: the order is
          left exactly as it was, and said out loud rather than guessed. */
-      if (blocks.length > 1 && blocks.some(x => x.turn === null))
+      if (blocks.length > 1 && !workedOut && blocks.some(x => x.turn === null))
         warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + ": " +
           blocks.map(x => x.diag.slice(2)).join(", ") + " runs through the " +
           "platform from a road this book does not have a side for, so the " +
@@ -1100,9 +1188,17 @@ const GENIUS = (() => {
          once in 180 coupled entries - itself a tie - while the AM-only 24/08
          export trips it 11 times in 179. It marks an export's damage rather
          than inventing work. */
+      if (pinned) e.unsure = false;
+      if (e.blocks.length > 1 && e.unsure)
+        warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
+          e.blocks.map(x => x.diag.slice(2)).join("+") + "): the Summary has only " +
+          "the morning Positions, and these units have not been one train since, " +
+          "so which way round they go cannot be worked out — check the order " +
+          "against the real book" });
       /* A pinned entry is not a guess: somebody read the order off the real
-         book and wrote it down, which is exactly what this note asks for. */
-      if (e.blocks.length > 1 && !pinned) {
+         book and wrote it down, which is exactly what this note asks for. Nor
+         is one worked out from the morning's: the stale numbers were not used. */
+      if (e.blocks.length > 1 && !pinned && !workedOut && !e.unsure) {
         const ps = e.blocks.map(x => effPos.has(x) ? effPos.get(x) : x.pos);
         const seq = ps.every(p => p != null) &&
           ps.slice().sort((a, b) => a - b).every((p, i) => p === i + 1);
@@ -1160,6 +1256,7 @@ const GENIUS = (() => {
                       sortkey(t) > sortkey(berthT);
         e.splits = parting && !e.splits_pm;
       }
+      ordered.push(e);
       e.attachment = e.attachment || e.origins.size > 1;
       if (!e.attachment) {
         const inUnits = new Set(e.units.map(u => u.diag));
@@ -1457,11 +1554,22 @@ const GENIUS = (() => {
        and the pane can show exactly what was used. */
     const edits = (opts && opts.orderFix) || {};
     const hasEdits = Object.keys(edits).length > 0;
-    const fixTable = hasEdits
-      ? SHEETS_RULES.mergeOrderFix(ORDER_FIX, edits) : ORDER_FIX;
-    const fx = { table: fixTable, keys: orderFixKeys(fixTable),
-                 near: orderFixNear(fixTable), coupled: [],
+    /* The shipped corrections belong to the timetable they were written for,
+       so a date after it runs without them; this computer's own edits always
+       count. One table per date, because a week can straddle the change. */
+    const inForce = date => {
+      const m = /^(\d\d)\/(\d\d)\/(\d\d)$/.exec(String(date || ""));
+      return m && "20" + m[3] + "-" + m[2] + "-" + m[1] > ORDER_FIX_UNTIL ? {} : ORDER_FIX;
+    };
+    const tableFor = date => hasEdits
+      ? SHEETS_RULES.mergeOrderFix(inForce(date), edits) : inForce(date);
+    const lastDate = [...byDate.keys()].filter(Boolean)
+      .sort((a, b) => a.slice(6) + a.slice(3, 5) + a.slice(0, 2) < b.slice(6) + b.slice(3, 5) + b.slice(0, 2) ? -1 : 1).pop();
+    const shipped = inForce(lastDate), fixTable = tableFor(lastDate);
+    const fx = { coupled: [], amOnly: !!(opts && opts.amOnly),
                  platformStands: !!(opts && opts.platformStands) };
+    const useTable = t => { fx.table = t; fx.keys = orderFixKeys(t); fx.near = orderFixNear(t); };
+    useTable(fixTable);
     const review = [];
     // per-book lists: the combined `review` keeps the legacy order, these
     // carry each fleet's own items (date-level notices go to every book)
@@ -1549,6 +1657,7 @@ const GENIUS = (() => {
       for (const raw of det.values())
         if (raw.some(s => s.act === "#")) { anyShunt = true; break; }
       const warnMain = [], warnMetro = [], warnHs = [];
+      useTable(tableFor(date));
       const stockDay = new Map();
       secsByDay[dk] = buildDate(date, rows, det, PROFILES_G[0], warnMain, fx,
                                 anyShunt, stockDay);
@@ -1608,7 +1717,9 @@ const GENIUS = (() => {
              /* what this build actually ran with, for the Rules tab to
                 render - never a second copy of the tables read separately */
              rules: { orderFix: fixTable, edits, coupled: fx.coupled,
-                      shipped: ORDER_FIX },
+                      shipped },
+             // the Summary had no diagram sections, so the page can say so
+             amOnly: fx.amOnly,
              tag: Object.values(labels).join("_").replace(/[ /]/g, "-") };
   }
 
@@ -1669,7 +1780,9 @@ const GENIUS = (() => {
   async function build(inputs, opts) {
     const notes = [];
     const { sumRows, byDate } = await ingest(inputs, notes);
-    const out = assemble(sumRows, byDate, notes.concat(startOfDayOnly(sumRows, byDate) || []), opts);
+    const amNote = startOfDayOnly(sumRows, byDate);
+    const out = assemble(sumRows, byDate, notes.concat(amNote || []),
+                         Object.assign({}, opts, { amOnly: !!amNote }));
     /* What was read, handed on as read: the Summary's rows (unit, diagram,
        where it starts and ends) and the Detail's itineraries by date. The
        berth-request road works from these rather than from the books, so
@@ -1686,9 +1799,11 @@ const GENIUS = (() => {
      report" unticked the report collapses each diagram to one line carrying
      the start-of-day Position, and every afternoon formation is then ordered
      on where its units stood that morning - four of the six checkable Grove
-     Park PM formations wrong on 17/08, and not recoverable: the Detail
-     report carries no Position and no formation column. So it is said, in
-     the one place somebody reads.
+     Park PM formations wrong on 17/08. The Detail carries no Position either,
+     but it does say where each train turns round, so a mainline formation
+     that has been one train since the morning is worked out from there
+     (orderFromBefore). One that has not cannot be, so it is still said: on
+     the Review tab, and in the message above the books.
 
      The check is the two reports against each other, not a row count (a
      short day would fail that): the Detail lists every working, so if it
@@ -1712,10 +1827,12 @@ const GENIUS = (() => {
       }
     if (busy < 5 || busy * 3 < seen.size) return undefined;
     return ["This Diagram Summary was exported without \u201cShow diagram " +
-      "sections\u201d ticked, so it carries only the morning unit positions " +
-      "and afternoon formations may print the wrong way round. In Genius: " +
-      "File \u203a Session Settings, tick it, and run the Summary again \u2014 or " +
-      "put the affected formations right with Reverse on the Unit order tab."];
+      "sections\u201d ticked, so it carries only the morning unit positions. " +
+      "Mainline afternoon formations were worked out from the morning ones; " +
+      "any that could not be are named under Order to check and may print the " +
+      "wrong way round. In Genius: File \u203a Session Settings, tick it, and " +
+      "run the Summary again \u2014 or put those right with Reverse on the Unit " +
+      "order tab."];
   }
 
 

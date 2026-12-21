@@ -1080,15 +1080,15 @@ test("a diagram out a third time reads its last berth until the last journey", a
       '"' + to + '"', '"' + to + '"', '"' + toArr + '"'].join(",");
 
   const sum = [
-    srow("GT201", "375/3", 1, "05:00", "ASHFDNS", "RAMSGTD", "08:00"),
+    srow("GT201", "375/3", 1, "05:00", "ASHFDNS", "RAMSGTD", "20:34"),
     srow("GT201", "375/3", 1, "20:40", "RAMSGTD", "GLNGDEP", "23:30"),
     srow("GT202", "377/5", 1, "05:00", "ASHFDNS", "ASHFEBS", "08:00"),
     srow("GT202", "377/5", 1, "20:40", "ASHFEBS", "FLKSETR", "23:30"),
   ].join("\r\n");
   const det = [
-    dleg("GT201", "ASHFDNS", "", "05:00", "", "5A01", "RAMSGTD", "08:00"),
-    dleg("GT201", "RAMSGTD", "08:00", "08:01", "#", "", "RAMSGTD", "08:01"),
-    dleg("GT201", "RAMSGTD", "08:01", "20:40", "", "5U80", "RAMSGTE", "20:50"),
+    dleg("GT201", "ASHFDNS", "", "05:00", "", "5A01", "RAMSGTD", "20:34"),
+    dleg("GT201", "RAMSGTD", "20:34", "20:35", "#", "", "RAMSGTD", "20:35"),
+    dleg("GT201", "RAMSGTD", "20:35", "20:40", "", "5U80", "RAMSGTE", "20:50"),
     dleg("GT201", "RAMSGTE", "20:50", "21:00", "", "2U80", "GLNGHMK", "23:00"),
     dleg("GT201", "GLNGHMK", "23:00", "23:10", "", "5U80", "GLNGDEP", "23:30"),
     dleg("GT202", "ASHFDNS", "", "05:00", "", "5A02", "ASHFEBS", "08:00"),

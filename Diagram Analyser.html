@@ -1321,6 +1321,67 @@ const SIDING_CLASS_RE = new RegExp(
     },
   };
 
+  /* ---- counting the turns ----
+     Position 1 leads as a formation leaves its berth, and every time the
+     train changes ends after that it is the other way round. Every rule the
+     depot has confirmed is a case of it: Victoria's sidings always reverse in
+     the terminus and read highest first, Grove Park's run straight out and
+     read lowest first, West Marina's reverse in the shunt neck.
+
+     A Summary exported without "Show diagram sections" gives only the
+     morning's Positions. These tables are how the afternoon's order is worked
+     out from the morning's: start from the order the train left in, count the
+     places it turned round on the way, and turn it over for each. Held
+     against the sectioned 15/12 export, every order this gives is the order
+     the reports give. Anything not placed here leaves the order unworked and
+     named for review; a guess at which way a train faces is no use to anyone.
+
+       ends   where every train turns: the terminals, and the sidings that
+              are only open at one end
+       necks  a headshunt or shunt neck it stands in and comes back out of
+       sides  which side of a through station each neighbour is on - in and
+              out the same side is a turn. The yards and signals an empty
+              move reverses in on its way to the platform (ASHFDYW, RAMSDRW,
+              YE621) are put on the side that makes that come out right, as
+              PLATFORM_TURN's are.
+     Ramsgate depot is left out on purpose: it is open at both ends and units
+     are shunted about inside it. */
+  const TRAIN_TURNS = {
+    ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "GRVPCSD", "GRVPKDS",
+      "GRVPKUS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
+    necks: new Set(["GRVPUHS", "STLNSHN"]),
+    sides: {
+      ASHFKY: { ASHFDYW: "W", TONBDG: "W", LENHAM: "W", MSTONEE: "W",
+        ASHFEBS: "E", ASHFUPS: "E", DOVERP: "E", CNTBW: "E", FLKSTNE: "E",
+        FLKSETR: "E", FLKSTNC: "E", MINSTER: "E", RAMSGTE: "E" },
+      RAMSGTE: PLATFORM_TURN.RAMSGATE.side,
+      DOVERP: Object.assign({ FLKSTNE: "A", FLKSETR: "A" }, PLATFORM_TURN["DOVER PRIORY"].side),
+      FAVRSHM: Object.assign({ MARGATE: "E", RAMSGTE: "E", CNTBE: "E" }, PLATFORM_TURN.FAVERSHAM.side),
+      HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side),
+      // London one side, the coast the other
+      MSTONEE: { SWLY: "W", LENHAM: "E", ASHFKY: "E" },
+      GLNGHMK: { SWLY: "W", STROOD: "W", RCHT: "W", FAVRSHM: "E", STNGBRN: "E" },
+      MARGATE: { FAVRSHM: "W", RAMSGTE: "E", RAMSDRW: "E" },
+      TONBDG: { SVNOAKS: "W", ASHFKY: "E", TUNWELL: "E", TUNWTB: "E" },
+      ORPNGTN: { GRVPK: "W", SVNOAKS: "E" },
+      FLKSTNC: { ASHFKY: "W", FLKSTNE: "E", FLKSETR: "E", DOVERP: "E" },
+      BRSR: { MARGATE: "W", RAMSGTE: "E", RAMSDRW: "E", RAMSGTD: "E" },
+      MINSTER: { CNTBW: "W", RAMSGTE: "E", RAMSGTD: "E", RAMSDRW: "E" },
+      ASHFDYW: { ASHFKY: "W", CNTBW: "W", ASHFDNS: "E" },
+      BRNHRST: { ELTHAM: "W", SIDCUP: "E" },
+    },
+  };
+
+  /* The corrections below were written against the books of the timetable that
+     ended on Saturday 12 December 2026. The one that started the next day
+     gave the diagram numbers to different work: the 5S07 that was SG805/806
+     is SG814/815, so its correction stopped firing, and RM301/RM901 still
+     matched theirs while doing something else - on the Friday it turned a
+     pair round that the reports had right. So they hold for the dates they
+     were written for and no later. What the depot has since confirmed is a
+     rule of the road the train takes (outAsc and neckTurn in PROFILES_G),
+     which does not care what the diagram is called. */
+  const ORDER_FIX_UNTIL = "2026-12-12";
   /* Three pins used to sit in this table and are now derived by
      PLATFORM_TURN above - Dover Priory 014,013 (backs out via YE621),
      Faversham 020,019 (Up Sidings to Dover, same side), and Hastings
@@ -1471,6 +1532,25 @@ const SIDING_CLASS_RE = new RegExp(
       posAsc: new Set(["DOVER PRIORY", "FAVERSHAM", "FOLKESTONE EAST",
         "GILLINGHAM", "GROVE PARK", "HASTINGS", "RAMSGATE", "SLADE GREEN"]),
       roadPosAsc: new Map([["ASHFORD UP SIDINGS", true]]),
+      /* The way out decides it, not only the road. Ashford's Down Sidings and
+         Tonbridge's platforms read highest first for London, and a train for
+         the coast leaves by the other end, so it reads lowest first. The
+         03+52 (RM013 leading), the 05 22 (RM901 leading on 14-17/12, RM301
+         on Friday 18/12) and the Tonbridge 05+08 to Hastings (RM036 leading)
+         are all the depot's own. Keyed by the road, then by the first place
+         it calls after the section. */
+      outAsc: new Map([
+        ["ASHFORD DOWN SIDINGS", { via: "ASHFKY",
+          to: new Set(["DOVERP", "FLKSTNE", "CNTBW", "MINSTER", "RAMSGTE"]) }],
+        ["TONBRIDGE", { via: "TONBDG",
+          to: new Set(["TUNWELL", "TUNWTB", "BATTLE", "HASTING"]) }],
+      ]),
+      /* Drawn forward into the Up Headshunt and back out, the 5S07 leaves for
+         Orpington the other way round from the order it left the Up sidings
+         in: SG815 leads, not SG814. Nothing else on this book goes out that
+         way. West Marina's shunt neck is not here because every departure
+         uses it, and that section's highest-first already allows for it. */
+      neckTurn: new Set(["GRVPUHS"]),
       // Tonbridge and Faversham look like first-departure sections in the
       // book - it times them off the berth, not the platform a minute later
       // - but firstDep is the wrong tool: it takes the first move of the
@@ -1918,7 +1998,7 @@ return {
   SIDING_NOTES, END_STYLE, DAY_SHEET,
   CODE2NAME, GROUP_EXTRA, STABLE_CODES, NAME_CODE, FIX_CODE,
   PROFILES_G, MINOR_SPUR, MINOR_SPUR_NAMES, MINOR_SPUR_PRINTS, BERTH_AREAS, END_MARKERS_GENIUS, ORDER_FIX,
-  PLATFORM_TURN,
+  PLATFORM_TURN, TRAIN_TURNS, ORDER_FIX_UNTIL,
   ROUTE_BY_HC, routeRule,
   DEST_CODE, BERTH_CODE, NOTE_FROM_BERTH, PLATFORM, BASE_STABLING,
   TRANSIT, STATIONS, MANUAL_LOC, END_MARKERS_PRINTS,

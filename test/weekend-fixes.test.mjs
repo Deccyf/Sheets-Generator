@@ -893,3 +893,24 @@ test("one '#' on a platform does not make the station a siding for every diagram
   assert.ok(reviewLines(shunted).some(l => /Vic \(E\): shunted \(#\) on 1 diagram \(RM3\)/.test(l)),
     "and the Review list says what it did: " + reviewLines(shunted).join(" | "));
 });
+
+test("a weekend unit into Victoria for the morning and out again late finishes where that leaves it", () => {
+  /* The weekday books' fault in the other pipeline: still berthed at 20 00,
+     so the PM column said VIC for a unit that had been there since 09 20. */
+  const day = arr => [
+    "Diagram:\tRM\t045\tSat", "Fleet:\t375/6", "From:\t19/12/2026",
+    "\t\tDover P\t\t06:20\t1P20\t\t\t",
+    "\t\tVic (E)\t" + arr[0] + "\t" + arr[1] + "\t5P20\t\t\t",
+    "\t\tVictGroSh\t" + arr[2] + "\t21:50\t5S90\t#\t\t",
+    "\t\tVic (E)\t21:56\t22:10\t2S90\t\t\t",
+    "\t\tDover P\t23:55\t23:59\t5S91\t\t\t",
+    "\t\tDover PSd\t00:05\t\t\t#\t\t"];
+  const pm = arr => {
+    const res = run([docx(day(arr), "prints.docx")]);
+    const page = pagesOf(res.books.find(b => b.road === "Mainline"))[0];
+    const row = Array.from(page.cells).find(c => /^06.20 /.test(String(c.v))).r;
+    return [4, 5].map(c => { const x = Array.from(page.cells).find(y => y.r === row && y.c === c); return x ? String(x.v) : ""; }).join("/");
+  };
+  assert.equal(pm(["08:40", "08:55", "09:20"]), "VIC/DVP", "AM Victoria, PM Dover");
+  assert.equal(pm(["18:40", "18:55", "19:20"]).split("/")[1], "VIC", "in for the evening it is the night's berth");
+});
