@@ -1,0 +1,232 @@
+/* The analyser's own furniture. The shared stylesheet gives the page its
+   colours, header and drop zone; what follows is the report itself, which
+   the berthing sheets have no equivalent of. */
+
+/* The berthing sheets' width. These cards carry wide tables - the mileage
+   working is nine columns on a five-sub-fleet fleet - so the analyser takes
+   the same room the shared stylesheet gives the books rather than the
+   narrower measure it used when it was one column of prose. */
+
+.sech{
+  font-family:var(--mono); font-size:13px; letter-spacing:.16em;
+  text-transform:uppercase; color:var(--chalk); font-weight:600;
+  margin:38px 0 10px; padding-bottom:8px; border-bottom:2px solid var(--rule);
+}
+.secn{margin:0 0 14px; color:#3C464D; font-size:14px}
+.secn .aside{display:block; margin-top:6px; color:var(--chalk); font-size:13px}
+
+/* ---------- depot settings ---------- */
+.depots{display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+.dep{background:var(--paper); border:1px solid var(--rule); padding:14px 16px}
+.dep h3{font-family:var(--mono); font-size:15px; margin:0 0 4px}
+.dep .who{color:var(--chalk); font-size:12px; margin:0 0 10px}
+.dep label{display:block; font-size:12px; color:var(--chalk); margin:8px 0 3px}
+.dep select{
+  width:100%; font:inherit; font-size:13px; padding:5px 6px;
+  border:1px solid var(--rule); background:#fff; color:var(--steel);
+}
+.dep .reps{display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px}
+.dep .reps label{display:flex; align-items:center; gap:5px; margin:0; font-size:13px;
+  color:var(--steel)}
+.dep .derived{color:var(--warn); font-size:12px; margin:8px 0 0}
+
+/* ---------- the fleet-size fields ---------- */
+.dep .sizes{display:grid; gap:6px 10px; margin-top:4px;
+  grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.dep .sizes label{display:flex; align-items:center; justify-content:space-between;
+  gap:8px; margin:0; font-family:var(--mono); font-size:12px; color:var(--steel)}
+.dep .sizes input{width:5.5em; font:inherit; font-size:13px; text-align:right;
+  padding:4px 6px; border:1px solid var(--rule); background:#fff; color:var(--steel)}
+
+/* ---------- a fleet card ---------- */
+/* The berthing sheets' road card, the same furniture: the unit drawn on it,
+   what it is, and its questions on tabs underneath. */
+/* One card across, always. The berthing sheets put two books side by side
+   on a wide screen because a berthing page is narrow; these carry wide
+   tables - seven columns on the mileage one - and two up cuts them off. */
+.roads{display:grid; gap:18px; margin:26px 0 0; grid-template-columns:minmax(0,1fr)}
+@media (min-width:1100px){ .roads{grid-template-columns:minmax(0,1fr)} }
+.road{border:1px solid var(--rule); background:#fff}
+.road-head{display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+  padding:14px 18px; border-bottom:1px solid var(--rule); background:var(--paper)}
+.road-head .sprite{flex:0 0 132px; line-height:0}
+.road-head .sprite svg{width:132px; height:32px}
+.road-head .who{flex:1 1 240px; min-width:0}
+.road-head h2{margin:0; font-family:var(--mono); font-size:17px; letter-spacing:.02em}
+.road-head .meta{margin:3px 0 0; font-size:13px; color:var(--chalk)}
+.road-head .meta b{color:var(--steel); font-weight:600}
+.road-head .acts{display:flex; gap:8px; flex-wrap:wrap}
+.road .cardwarn{
+  margin:0; padding:11px 18px; font-size:13.5px; color:#7A2E12;
+  background:#FDF1E7; border-bottom:1px solid #E9C9AE;
+}
+.road .panel{padding:0}
+/* which of the four books, above the questions */
+.road .daytabs{display:flex; flex-wrap:wrap; gap:6px; padding:10px 18px;
+  background:var(--steel); border-bottom:1px solid var(--rule)}
+.road .daytab{
+  font:inherit; font-family:var(--mono); font-size:12px; letter-spacing:.06em;
+  text-transform:uppercase; padding:6px 14px; border:1px solid rgba(255,255,255,.28);
+  background:transparent; color:var(--paper); opacity:.72; cursor:pointer;
+}
+.road .daytab:hover{opacity:1; border-color:var(--flag)}
+.road .daytab[aria-selected="true"]{
+  background:var(--flag); border-color:var(--flag); color:var(--steel);
+  font-weight:700; opacity:1;
+}
+.road .tabs{display:flex; flex-wrap:wrap; gap:0; border-bottom:1px solid var(--rule);
+  background:var(--paper)}
+.road .tab{
+  font:inherit; font-family:var(--mono); font-size:12.5px; letter-spacing:.03em;
+  padding:9px 14px; border:0; border-right:1px solid var(--rule);
+  background:transparent; color:var(--chalk); cursor:pointer;
+}
+.road .tab:hover{color:var(--steel); background:#fff}
+.road .tab[aria-selected="true"]{background:#fff; color:var(--steel); font-weight:600;
+  box-shadow:inset 0 -2px 0 var(--flag)}
+.road .view{padding:4px 18px 18px}
+/* A wide table scrolls inside its own box rather than pushing the card out
+   of the page. */
+.road .view table.rep{display:block; overflow-x:auto; max-width:100%}
+.road .view .sech{margin-top:20px}
+
+/* ---------- fleet tabs (kept for the settings panel's own use) ---------- */
+.fleetbar{display:flex; flex-wrap:wrap; gap:6px; margin:34px 0 0}
+.ftab{
+  font:inherit; font-family:var(--mono); font-size:14px; letter-spacing:.04em;
+  padding:9px 16px; border:1px solid var(--rule); background:var(--paper);
+  color:var(--chalk); cursor:pointer;
+}
+.ftab:hover{border-color:var(--rail); color:var(--steel)}
+.ftab[aria-selected="true"]{
+  background:var(--steel); border-color:var(--steel); color:var(--paper); font-weight:600;
+}
+.ftab .n{display:block; font-size:11px; letter-spacing:.10em; opacity:.75; margin-top:2px}
+.ftab:focus-visible{outline:3px solid var(--steel); outline-offset:2px}
+
+/* ---------- the numbers across the top of a section ---------- */
+.stats{display:grid; gap:10px; margin:0 0 16px;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stat{background:var(--paper); border:1px solid var(--rule); padding:12px 14px}
+.stat b{display:block; font-family:var(--mono); font-size:24px; line-height:1.1}
+.stat span{display:block; font-size:12px; color:var(--chalk); margin-top:5px}
+
+/* ---------- tables ---------- */
+.tw{overflow-x:auto; border:1px solid var(--rule); background:var(--paper)}
+table.rep{border-collapse:collapse; width:100%; font-size:13px}
+table.rep th, table.rep td{
+  padding:6px 10px; text-align:left; border-bottom:1px solid var(--rule);
+  white-space:nowrap;
+}
+table.rep th{
+  font-family:var(--mono); font-size:11px; letter-spacing:.09em;
+  text-transform:uppercase; color:var(--chalk); font-weight:600;
+  background:var(--apron); position:sticky; top:0;
+}
+table.rep tbody tr:nth-child(even){background:rgba(0,0,0,.022)}
+table.rep td.num{text-align:right; font-family:var(--mono)}
+table.rep td.no{color:var(--danger); font-weight:600}
+table.rep td.yes{color:var(--signal)}
+table.rep td.wide{white-space:normal; min-width:22ch}
+.tw.tall{max-height:460px; overflow-y:auto}
+.rowcount{margin:6px 0 0; font-size:12px; color:var(--chalk)}
+
+details.more{margin:12px 0 0; background:var(--paper); border:1px solid var(--rule)}
+details.more>summary{padding:9px 14px; cursor:pointer; font-family:var(--mono);
+  font-size:13px}
+details.more>summary:hover{background:var(--apron)}
+details.more .tw{border:0; border-top:1px solid var(--rule)}
+
+/* ---------- buttons ---------- */
+.actions{margin:34px 0 0; display:flex; gap:10px; flex-wrap:wrap}
+.btn{
+  font:inherit; font-family:var(--mono); font-size:14px; padding:11px 20px;
+  background:var(--steel); color:var(--paper); border:1px solid var(--steel);
+  cursor:pointer;
+}
+.btn:hover{background:#000}
+.btn.ghost{background:var(--paper); color:var(--steel)}
+.btn.ghost:hover{background:var(--apron)}
+.btn:focus-visible{outline:3px solid var(--signal); outline-offset:2px}
+
+footer{margin:56px 0 0; padding-top:18px; border-top:1px solid var(--rule)}
+footer .small{font-size:12px; color:var(--chalk); margin:0 0 6px}
+
+@media print{
+  .berth, .actions, .fleetbar, #setup, .status, .jump,
+  .statusrow{display:none !important}
+  details.how{display:none}
+  .tw{overflow:visible; max-height:none}
+  .tw.tall{max-height:none}
+  details.more{display:none}
+}
+
+/* delivery windows on a depot card, when home is off this network */
+.dep .wins{display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:4px}
+.dep .wins label{display:flex; align-items:center; gap:6px; margin:0;
+  font-size:13px; color:var(--steel)}
+.dep .wins input{font:inherit; font-size:13px; padding:3px 5px;
+  border:1px solid var(--rule); background:#fff; color:var(--steel)}
+
+/* the status line and its Start over button share a row */
+.statusrow{display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  margin:18px 0 0}
+.statusrow .status{margin:0; flex:1 1 auto; min-width:0}
+.btn.tight{padding:6px 13px; font-size:13px}
+
+/* a place code whose full name is a hover away */
+table.rep td.place{border-bottom:1px solid var(--rule); cursor:help;
+  text-decoration:underline dotted rgba(0,0,0,.28); text-underline-offset:3px}
+
+/* ---------- what you are looking at ---------- */
+.summary{
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px;
+  margin:26px 0 0; padding:12px 16px; background:var(--paper);
+  border:1px solid var(--rule); font-size:14px;
+}
+.summary b{font-family:var(--mono); font-size:16px}
+.summary span{color:var(--chalk); font-size:13px}
+.summary span::before{content:"· "; color:var(--rule)}
+
+/* ---------- contents ---------- */
+.jump{display:flex; flex-wrap:wrap; gap:6px; margin:14px 0 0}
+.jump a{
+  font-size:13px; padding:5px 11px; text-decoration:none;
+  color:var(--chalk); background:var(--paper);
+  border:1px solid var(--rule); border-radius:2px;
+}
+.jump a:hover{color:var(--steel); border-color:var(--rail)}
+.jump a:focus-visible{outline:2px solid var(--steel); outline-offset:2px}
+
+/* ---------- the method, behind a fold ---------- */
+details.how{margin:0 0 16px}
+details.how>summary{
+  cursor:pointer; font-size:13px; color:var(--chalk);
+  padding:3px 0; width:fit-content;
+}
+details.how>summary:hover{color:var(--steel)}
+details.how p{
+  margin:8px 0 0; padding:11px 14px; font-size:13px; color:#3C464D;
+  background:var(--paper); border-left:3px solid var(--rule);
+}
+
+/* a section is a jump target, so keep its heading clear of the top edge */
+#report > section{scroll-margin-top:12px}
+
+/* ---------- the depot settings, folded away once they are set ---------- */
+details.setup{margin:34px 0 0; border:1px solid var(--rule); background:var(--paper)}
+details.setup>summary{
+  padding:13px 16px; cursor:pointer; font-size:14px; color:var(--steel);
+}
+details.setup>summary b{font-family:var(--mono); font-size:15px}
+details.setup>summary:hover{background:var(--apron)}
+details.setup>summary:focus-visible{outline:3px solid var(--steel); outline-offset:-3px}
+details.setup .secn{margin:0 16px 14px}
+details.setup[open]>summary{border-bottom:1px solid var(--rule); margin-bottom:14px}
+details.setup .depots{padding:0 16px}
+
+/* the line above a working, saying what it is for */
+.more .morenote{margin:10px 14px 12px; font-size:13.5px; color:#3C464D}
+
+/* the how-to's paragraphs run the full width, like the rest of this page */
+.howto-body p{max-width:none}

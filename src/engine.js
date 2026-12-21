@@ -1,13 +1,18 @@
-/* SheetsEngine — the weekend pipeline, a JS port of make_sheets.py.
-   Same rules, same output. Runs in the browser and in node. Reference
-   tables live in data.js; the xlsx writer and preview in xlsx.js. */
+/* SheetsEngine — the weekend pipeline: the diagram prints in, the berthing
+   books out. Began as a port of make_sheets.py and has since been brought
+   onto the weekday rulebook (unit order, the double lines, the headcode
+   sections), so it no longer matches that script's output. Runs in the
+   browser and in node. Reference tables live in data.js; the xlsx writer
+   and preview in xlsx.js. */
 "use strict";
 (function (root) {
 const { DEST_CODE, BERTH_CODE, NOTE_FROM_BERTH, PLATFORM, BASE_STABLING,
-        TRANSIT, STATIONS, MANUAL_LOC } = SHEETS_DATA;
+        TRANSIT, STATIONS, MANUAL_LOC, MINOR_SPUR_PRINTS, WAITS_FOR_WORK,
+        routeRule } = SHEETS_DATA;
 const END_MARKERS = SHEETS_DATA.END_MARKERS_PRINTS;
 const PROFILES = SHEETS_DATA.PROFILES;
-const { DAY_ROLL, PM_BREAK, RUN_ROUND, runsOf } = SHEETS_RULEBOOK;
+const { DAY_ROLL, AM_CUTOFF, PM_BREAK, RUN_ROUND, BERTH_STAY,
+        runsOf } = SHEETS_RULEBOOK;
 const QUAL_RE = /(up\s*sd|dn\s*sd|down\s*sd|u\s*sd|d\s*sd|sdg|sidings?|sids?|sd|depot|dep|shed|yard|yd|bk\s*rd|rd|tr|turnback|tb|ebs|dms|jub\s*s|pk\s*s|us|ds)$/i;
 function nrm(x){ return x.toLowerCase().replace(/[^a-z0-9]/g, ""); }
 function stripQual(loc){
@@ -88,14 +93,25 @@ function looksLikeStabling(loc){ return SIDING_WORD.test(loc.trim()); }
    a Ramsgate unit, and one shut in St Leonards shed and shunted out to Hastings
    is a shed unit. A unit that leaves its berth in the afternoon has not
    finished, so it is recorded wherever it really ends up. The entry that comes
-   off the berth itself is the exception - see below. */
-function finalBerth(stops, stints){
+   off the berth itself is the exception - see below. Victoria's sidings are
+   another (WAITS_FOR_WORK): a unit waiting there for a late train has not
+   finished. `late` says the last berth is the evening's whichever way that
+   goes, and `works` that the unit carries passengers after it. */
+function finalBerth(stops, stints, rows){
   const last = stops[stops.length - 1].loc;
-  if (!stints.length) return {loc: last, insteadOf: null};
+  if (!stints.length) return {loc: last, insteadOf: null, late: false, works: false};
   const bs = stops[stints[stints.length - 1][0]];
-  if (bs.loc !== last && bs.dep !== null && sortkey(bs.dep) >= PM_BREAK)
-    return {loc: bs.loc, insteadOf: last};
-  return {loc: last, insteadOf: null};
+  /* In before the cutoff, it is the morning's berth and not the night's: a
+     unit put away at Victoria at 09 20 and out again at 22 00 finishes where
+     that last working leaves it, not at Victoria. */
+  if (bs.loc !== last && bs.dep !== null && sortkey(bs.dep) >= PM_BREAK &&
+      (bs.arr === null || bs.arr === undefined || sortkey(bs.arr) >= AM_CUTOFF)){
+    const works = rows.slice(bs.dep_idx).some(r => r.dep && /^[12]/.test(r.hc || ""));
+    return works && WAITS_FOR_WORK.has(bs.loc)
+      ? {loc: last, insteadOf: null, late: true, works}
+      : {loc: bs.loc, insteadOf: last, late: true, works};
+  }
+  return {loc: last, insteadOf: null, late: false, works: false};
 }
 function legLocs(rows, exitIdx){
   const hc = rows[exitIdx].hc, out = [];
@@ -107,218 +123,46 @@ function legLocs(rows, exitIdx){
   return out;
 }
 const SHORT_BERTH = 20;   // a stop shorter than this at an unmarked,
-                          // un-siding-named place is reported, not trusted
+                          // un-siding-named stabling place is still treated
+                          // as a berth, but goes on the report to be checked
 const GAP_WARN = 60;
 const ATT = ["ATTACH","ATTTT"], DET = ["DETACH","DETTT"];
-/* ========================= docx -> lines ========================= */
-function xmlUnescape(s){
-  return s.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"')
-          .replace(/&apos;/g,"'")
-          .replace(/&#x([0-9a-fA-F]+);/g,(m,h)=>String.fromCodePoint(parseInt(h,16)))
-          .replace(/&#(\d+);/g,(m,d)=>String.fromCodePoint(parseInt(d,10)))
-          .replace(/&amp;/g,"&");
-}
-/* paragraph text exactly as python-docx builds it: run text, <w:tab/> -> \t,
-   <w:br/> and <w:cr/> -> \n */
-function docxParagraphs(documentXml){
-  const paras = [];
-  const re = /<w:p(?:\s[^>]*)?\/>|<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g;
-  let m;
-  while ((m = re.exec(documentXml)) !== null){
-    const inner = m[1];
-    if (inner === undefined){ paras.push(""); continue; }
-    const body = inner.replace(/<w:pPr>[\s\S]*?<\/w:pPr>/g, "");
-    let text = "";
-    const tok = /<w:tab\/>|<w:tab\s*\/>|<w:br(?:\s[^>]*)?\/?>|<w:cr\/>|<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:t(?:\s[^>]*)?\/>/g;
-    let t;
-    while ((t = tok.exec(body)) !== null){
-      const raw = t[0];
-      if (raw.startsWith("<w:tab")) text += "\t";
-      else if (raw.startsWith("<w:br") || raw.startsWith("<w:cr")) text += "\n";
-      else if (t[1] !== undefined) text += xmlUnescape(t[1]);
-    }
-    paras.push(text);
-  }
-  return paras;
-}
-function readDocx(bytes, unzip){
-  let files;
-  try { files = unzip(bytes); }
-  catch (e){
-    throw new Error("That file is damaged or isn't a Word document. " +
-                    "Try re-saving the prints from Word as .docx.");
-  }
-  const key = Object.keys(files).find(k => k === "word/document.xml");
-  if (!key) throw new Error("That doesn't look like a Word file — no document body inside.");
-  const xml = new TextDecoder("utf-8").decode(files[key]);
-  return docxParagraphs(xml);
-}
+/* The roads inside the Grove Park depot fence, as the prints name them -
+   GP_DEPOT in genius.js under its tiplocs. Grove Par, the station, is not one. */
+const GP_DEPOT_PRINT = new Set(["G Pk Dep", "G Pk DnSd", "G Pk UpSd",
+                                "Gvpuphs", "GrPkDCtEE"]);
+/* The prints reader lives in src/prints-read.js: the berthing sheets and
+   the fleet analysis both open the same files, so they share one reader. */
+const {readPrints, docxParagraphs, docParaSpans, isDocxBytes,
+       looksLikePrints, printsFromCsv, daysOf} = SHEETS_PRINTS;
+const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"));
 
-/* ---- legacy .doc (Word 97-2003) ------------------------------------------
-   A .doc is an OLE compound file: a little filesystem holding a
-   "WordDocument" stream and a table stream. The text is not one run - the
-   table stream holds a piece table saying where each run of characters lives
-   and whether it is 1-byte or 2-byte encoded. This walks both.            */
-function readCfb(bytes){
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const u16 = function(o){ return dv.getUint16(o, true); };
-  const u32 = function(o){ return dv.getUint32(o, true); };
-  const ssz = 1 << u16(0x1E), msz = 1 << u16(0x20);
-  const dirStart = u32(0x30), cutoff = u32(0x38);
-  const miniStart = u32(0x3C), difatStart = u32(0x44), nDifat = u32(0x48);
-  const sector = function(n){
-    const off = (n + 1) * ssz;
-    return bytes.subarray(off, off + ssz);
-  };
-  const fatSectors = [];
-  for (let i = 0; i < 109; i++){
-    const v = u32(0x4C + 4 * i);
-    if (v < 0xFFFFFFFA) fatSectors.push(v);
-  }
-  let nxt = difatStart, guard = 0;
-  while (nxt < 0xFFFFFFFA && guard < nDifat + 8){
-    const blk = sector(nxt);
-    const bv = new DataView(blk.buffer, blk.byteOffset, blk.byteLength);
-    for (let i = 0; i < ssz / 4 - 1; i++){
-      const v = bv.getUint32(4 * i, true);
-      if (v < 0xFFFFFFFA) fatSectors.push(v);
-    }
-    nxt = bv.getUint32(ssz - 4, true); guard++;
-  }
-  const fat = [];
-  for (const s of fatSectors){
-    const blk = sector(s);
-    const bv = new DataView(blk.buffer, blk.byteOffset, blk.byteLength);
-    for (let i = 0; i < ssz / 4; i++) fat.push(bv.getUint32(4 * i, true));
-  }
-  const chain = function(start){
-    const out = []; let cur = start;
-    while (cur < 0xFFFFFFFA && out.length < (1 << 22)){
-      out.push(cur);
-      cur = cur < fat.length ? fat[cur] : 0xFFFFFFFE;
-    }
-    return out;
-  };
-  const miniFat = [];
-  for (const s of chain(miniStart)){
-    const blk = sector(s);
-    const bv = new DataView(blk.buffer, blk.byteOffset, blk.byteLength);
-    for (let i = 0; i < ssz / 4; i++) miniFat.push(bv.getUint32(4 * i, true));
-  }
-  const miniChain = function(start){
-    const out = []; let cur = start;
-    while (cur < 0xFFFFFFFA && out.length < (1 << 20)){
-      out.push(cur);
-      cur = cur < miniFat.length ? miniFat[cur] : 0xFFFFFFFE;
-    }
-    return out;
-  };
-  const join = function(parts, size){
-    const total = parts.reduce(function(a, p){ return a + p.length; }, 0);
-    const out = new Uint8Array(total);
-    let o = 0;
-    for (const p of parts){ out.set(p, o); o += p.length; }
-    return size === undefined ? out : out.subarray(0, size);
-  };
-  const entries = [];
-  for (const s of chain(dirStart)){
-    const blk = sector(s);
-    for (let i = 0; i + 128 <= blk.length; i += 128){
-      const e = blk.subarray(i, i + 128);
-      const ev = new DataView(e.buffer, e.byteOffset, e.byteLength);
-      const nlen = ev.getUint16(64, true);
-      let name = "";
-      for (let k = 0; k + 1 < Math.max(0, nlen - 2); k += 2)
-        name += String.fromCharCode(ev.getUint16(k, true));
-      entries.push({name: name, type: e[66],
-                    start: ev.getUint32(116, true), size: ev.getUint32(120, true)});
-    }
-  }
-  const root = entries.find(function(e){ return e.type === 5; });
-  const miniStream = root
-    ? join(chain(root.start).map(sector)) : new Uint8Array(0);
-  const out = {};
-  for (const e of entries){
-    if (e.type !== 2 || !e.name) continue;
-    out[e.name] = e.size < cutoff
-      ? join(miniChain(e.start).map(function(n){
-          return miniStream.subarray(n * msz, (n + 1) * msz); }), e.size)
-      : join(chain(e.start).map(sector), e.size);
-  }
-  return out;
-}
-function readDoc(bytes){
-  let streams;
-  try { streams = readCfb(bytes); }
-  catch (e){ throw new Error("That .doc file could not be read. Try opening it " +
-                             "in Word and saving it again."); }
-  const wd = streams["WordDocument"];
-  if (!wd) throw new Error("That doesn't look like a Word file — no document body inside.");
-  const wv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
-  if (wv.getUint16(0, true) !== 0xA5EC)
-    throw new Error("Unrecognised Word document header.");
-  const which = (wv.getUint16(0x0A, true) & 0x0200) ? "1Table" : "0Table";
-  const tbl = streams[which] || streams["1Table"] || streams["0Table"];
-  if (!tbl) throw new Error("That Word file is missing its table stream.");
-  const tv = new DataView(tbl.buffer, tbl.byteOffset, tbl.byteLength);
-  // walk the FIB to the Clx pointer rather than trusting a fixed offset
-  const csw = wv.getUint16(0x20, true);
-  const cslw = wv.getUint16(0x22 + csw * 2, true);
-  const base = 0x22 + csw * 2 + 2 + cslw * 4 + 2;
-  const fcClx = wv.getUint32(base + 33 * 8, true);
-  const lcbClx = wv.getUint32(base + 33 * 8 + 4, true);
-  let i = fcClx, pcdtAt = -1, pcdtLen = 0;
-  const end = fcClx + lcbClx;
-  while (i < end){
-    if (tbl[i] === 1) i += 3 + tv.getUint16(i + 1, true);
-    else if (tbl[i] === 2){
-      pcdtLen = tv.getUint32(i + 1, true); pcdtAt = i + 5; break;
-    } else break;
-  }
-  if (pcdtAt < 0) throw new Error("That Word file has no piece table.");
-  const n = Math.floor((pcdtLen - 4) / 12);
-  const cps = [];
-  for (let k = 0; k <= n; k++) cps.push(tv.getUint32(pcdtAt + 4 * k, true));
-  const dec1 = new TextDecoder("windows-1252");
-  const dec2 = new TextDecoder("utf-16le");
-  let body = "";
-  for (let k = 0; k < n; k++){
-    const p = pcdtAt + 4 * (n + 1) + 8 * k;
-    const fc = tv.getUint32(p + 2, true);
-    const compressed = (fc & 0x40000000) !== 0;
-    const off = compressed ? (fc & 0x3FFFFFFF) >>> 1 : (fc & 0x3FFFFFFF);
-    const chars = cps[k + 1] - cps[k];
-    body += compressed ? dec1.decode(wd.subarray(off, off + chars))
-                       : dec2.decode(wd.subarray(off, off + chars * 2));
-  }
-  return body.replace(/[\x07\x0b\x0c]/g, "\r").split("\r");
-}
-/* The extension is only a hint; what matters is the first few bytes. */
-function readPrints(bytes, unzip){
-  const b = bytes;
-  if (b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x03 && b[3] === 0x04)
-    return readDocx(bytes, unzip);
-  if (b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0 &&
-      b[4] === 0xA1 && b[5] === 0xB1 && b[6] === 0x1A && b[7] === 0xE1)
-    return readDoc(bytes);
-  const head = new TextDecoder("utf-8", {fatal:false})
-                 .decode(bytes.subarray(0, 16)).trimStart();
-  if (head.slice(0, 5) === "{\\rtf")
-    throw new Error("That file is Rich Text, not Word. Open it in Word and save " +
-                    "it as a Word Document.");
-  throw new Error("That isn't a Word file. Save the prints from Word as .docx or .doc.");
-}
-
-function parseDiagrams(lines){
-  const diags = new Map();   // "CODE|NUM" -> {code,num,rows,fleet,date}
+/* The prints' lines as diagrams: "CODE|NUM" -> {code, num, rows, fleet,
+   date, until, days}, in document order. A "Diagram:" line that cannot be
+   read is reported on warn (when one is given) and the rows under it
+   skipped, not folded into the diagram before it. The base diagrams print a
+   number once per day code and period - AZ 602 FSX, AZ 602 SO - so a
+   number seen again is kept as "CODE|NUM#2", not written over; run()
+   decides which of them a day's books are built from. */
+function parseDiagrams(lines, warn){
+  const diags = new Map();
   let cur = null;
   for (const ln of lines){
     if (ln.indexOf("Diagram:") !== -1){
-      const m = /Diagram:\t(\w+)\t(\d+)\t(\w+)/.exec(ln);
+      /* The day cell is optional: a CSV save trims the trailing empty
+         cells, so a header can arrive as "Diagram:\tGN\t601" and nothing
+         after it. */
+      const m = /Diagram:\t(\w+)\t(\d+)(?:\t(\w+))?/.exec(ln);
       if (m){
         cur = m[1] + "|" + parseInt(m[2],10);
+        for (let n = 2; diags.has(cur); n++) cur = m[1] + "|" + parseInt(m[2],10) + "#" + n;
         diags.set(cur, {code:m[1], num:parseInt(m[2],10),
-                        rows:[], fleet:null, date:null});
+                        rows:[], fleet:null, date:null, until:null, days:m[3] || ""});
+      } else {
+        cur = null;
+        if (warn) warn.push(["unread", "a Diagram: line could not be read — “" +
+          ln.trim().replace(/\t+/g, " ") + "” — the rows under it were left out",
+          null, ""]);
       }
       continue;
     }
@@ -330,17 +174,47 @@ function parseDiagrams(lines){
     } else if (ln.indexOf("From:") !== -1){
       const m = /From:\t(\d{2}\/\d{2}\/\d{4})/.exec(ln);
       if (m) d.date = m[1];
+      const u = /Until:\t(\d{2}\/\d{2}\/\d{4})/.exec(ln);
+      if (u) d.until = u[1];
     } else if (ln.startsWith("\t\t")){
       const g = ln.split("\t"); while (g.length < 9) g.push("");
       const pick = i => (g[i] || "").trim();
+      /* Column 7 is the RUNNING mileage - 0.82, 43.74, 86.66 down the
+         diagram - the same figure the weekday reports carry as Cumulative
+         Miles, and what the Metro book's MILES column and the 395 sheet's
+         MG are made of. It was read past for a long time, so every weekend
+         book came out with no mileage at all. Blank on the event rows
+         (ATTTT, DETTT), so it is carried forward rather than read per row. */
       const row = {loc:pick(2), arr:pick(3), dep:pick(4),
-                   hc:pick(5), ev:pick(6), fm:pick(8)};
+                   hc:pick(5), ev:pick(6), ml:pick(7), fm:pick(8)};
       if (row.loc || row.ev) d.rows.push(row);
     }
   }
   return diags;
 }
-const mins = t => t ? parseInt(t.slice(0,2),10)*60 + parseInt(t.slice(3,5),10) : null;
+/* A clock cell as the prints write it - "05:30", "05.30", and "05+30" for a
+   move made empty - or as a spreadsheet re-saves it, leading zero gone and
+   seconds added ("5:30:00"). Fixed character positions read "6:40" as 06 04,
+   and every rule timed off it was up to fifty minutes out while the cell
+   still printed the raw text.
+   The PLUS has to be in here. It is how the prints mark empty stock - 972 of
+   the 5,418 clock cells in one Sunday's document - and leaving it out of the
+   separators returned null for every one of them, which sorted the whole
+   day's empties to the bottom of their section in the order they happened to
+   be read. The time itself always printed correctly, which is what made it
+   look like a deliberate grouping rather than a parse that had failed. */
+const TIME_RE = /^(\d{1,2})[:.+ ](\d{2})(?::\d{2})?$/;
+const mins = t => {
+  const m = TIME_RE.exec(String(t == null ? "" : t).trim());
+  return m ? parseInt(m[1],10)*60 + parseInt(m[2],10) : null;
+};
+/* …and the same cell as the book prints it: the zero put back, the seconds
+   dropped, the separator as it came. */
+const padTime = t => {
+  const s = String(t == null ? "" : t).trim();
+  const m = TIME_RE.exec(s);
+  return m ? m[1].padStart(2,"0") + s.charAt(m[1].length) + m[2] : s;
+};
 function fmtParse(fm){
   const out = new Map(); if (!fm) return out;
   const re = /(\d+)\((\d+)\)/g; let m;
@@ -350,9 +224,34 @@ function fmtParse(fm){
 const dnum = n => String(n).padStart(3,"0");
 const sortkey = t => t < DAY_ROLL ? t + 1440 : t;
 const mod1440 = x => ((x % 1440) + 1440) % 1440;
+/* Consecutive rows at one place are one stop - unless the unit went away
+   and came back. The prints list only where a diagram does something, so a
+   passenger working that leaves a place and returns to it with nothing
+   listed in between - the Cannon Street round trips, 2T59 out of C St at
+   06.15 and back at 07.44 - is two C St rows in a row. Read as one stop,
+   the first departure of the day vanished behind the second: on the Week
+   27 prints SG701/702 came out as 2L15 08 02 and SG403/404 as 2S17 08 20,
+   and the 2T59 06 15 and 2P11 06 26 the units really start the day on were
+   nowhere. So a row that ARRIVES after a passenger departure from the same
+   place starts a stop of its own, marked `returned`. An empty move out and
+   straight back - the Faversham and Borough Green shunts - stays one stop:
+   that is a run-round, and the walk in generate() knows those. */
+function runsBack(rows){
+  const out = [];
+  for (const [i, j1] of runsOf(rows, r => r.loc, r => r.loc === "")){
+    let s = i, away = false;
+    for (let k = i; k <= j1; k++){
+      const r = rows[k];
+      if (k > s && away && r.loc && r.arr){ out.push([s, k - 1, s > i]); s = k; away = false; }
+      if (r.dep && r.hc && "12".indexOf(r.hc[0]) >= 0) away = true;
+    }
+    out.push([s, j1, s > i]);
+  }
+  return out;
+}
 function stopsOf(rows){
   const out = []; let lastHc = null;
-  for (const [i, j1] of runsOf(rows, r => r.loc, r => r.loc === "")){
+  for (const [i, j1, returned] of runsBack(rows)){
     const grp = [];
     for (let k = i; k <= j1; k++) grp.push([k, rows[k]]);
     const loc = rows[i].loc;
@@ -367,7 +266,7 @@ function stopsOf(rows){
     let hash = false;
     for (const [,x] of grp) if (x.ev === "#"){ hash = true; break; }
     out.push({loc, i0:i, i1:j1, arr, dep, dep_idx:depIdx,
-              hc_in:lastHc, hc_out:hcOut, hash});
+              hc_in:lastHc, hc_out:hcOut, hash, returned});
     if (hcOut) lastHc = hcOut;
   }
   return out;
@@ -380,6 +279,18 @@ function berthBoundaries(dlabel, stops, stabling, warn){
     if (s.hash) b.add(k);
     else if ((stabling.has(s.loc) || looksLikeStabling(s.loc))
              && s.hc_in !== s.hc_out){
+      /* A SHUNT SPUR only splits the diagram when the unit really stands
+         there. Under BERTH_STAY it is a turnround - in off the platform and
+         straight back out to form the next working - and the book already
+         carries that as the departure it came in on. A home berthing siding
+         is not held to this: the books list every re-departure off those
+         roads however short the sit. */
+      const stay = (s.arr !== null && s.dep !== null)
+                 ? mod1440(s.dep - s.arr) : null;
+      if (MINOR_SPUR_PRINTS.has(s.loc) && stay !== null && stay < BERTH_STAY){
+        warn.push(["turnback", s.loc, stay, dlabel]);
+        continue;
+      }
       b.add(k);
       // A short stop somewhere that is not marked '#' and is not named like a
       // siding is far more likely to be a turnround than a berthing - the
@@ -388,7 +299,7 @@ function berthBoundaries(dlabel, stops, stabling, warn){
           && mod1440(s.dep - s.arr) < SHORT_BERTH)
         warn.push(["shortberth", dlabel + " sits at " + s.loc + " for only " +
                    mod1440(s.dep - s.arr) + " min before leaving on " +
-                   (s.hc_out || "?") + " - treated as a berth, check it is not " +
+                   (s.hc_out || "?") + " — treated as a berth, check it is not " +
                    "just a turnround", null, ""]);
     }
     else if (s.arr !== null && s.dep !== null && mod1440(s.dep - s.arr) >= GAP_WARN)
@@ -411,10 +322,37 @@ function generate(diags, prof, stabling, warn){
   for (const k of Object.keys(prof.sections)) sections[k] = prof.sections[k].slice();
   const loc2sec = {};
   for (const sec of Object.keys(sections)) for (const loc of sections[sec]) loc2sec[loc] = sec;
-  const scope = Array.from(diags.values())
-    .filter(v => Object.prototype.hasOwnProperty.call(prof.fleets, v.fleet || "")
-                 && !v.rows.some(r => r.ev === "STABLD"))
+  /* A diagram that stands still all day has nothing to berth, so it is left
+     off - but it is left off out loud, the way the weekday books do it,
+     because the depot still has a unit sitting in that road and somebody
+     otherwise has to write it on by hand.
+
+     "Stabled" is where a diagram STARTS, not necessarily all it does: the
+     prints mark the road the unit stands in overnight and then list the
+     morning's work under it. Dropping anything carrying a STABLD row threw
+     working diagrams away silently - on SUN 16/08, 465/9 diagrams 411 and
+     412 off Gillingham depot at 00+55 as 5P87, and 376 diagram 821 off
+     Slade Green depot at 00+45 as 5Z20. What counts is whether the diagram
+     ever moves. */
+  const mine = Array.from(diags.values())
+    .filter(v => Object.prototype.hasOwnProperty.call(prof.fleets, v.fleet || ""))
     .sort((a,b) => a.code < b.code ? -1 : a.code > b.code ? 1 : a.num - b.num);
+  const still = v => v.rows.every(r => !r.arr && !r.dep);
+  const stood = mine.filter(still);
+  const scope = mine.filter(v => !still(v));
+  if (stood.length){
+    const where = new Map();
+    for (const v of stood){
+      const loc = (v.rows[0] && v.rows[0].loc) || "?";
+      where.set(loc, (where.get(loc) || 0) + 1);
+    }
+    warn.push(["stabled", plural(stood.length, "diagram") +
+      (stood.length === 1 ? " stands all day and is" : " stand all day and are") +
+      " not berthed: " +
+      Array.from(where).sort((a,b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+        .map(x => x[0] + " x" + x[1]).join(", "),
+      null, stood.map(v => v.code + v.num).join(" ")]);
+  }
 
   // A working unit can berth somewhere the section list has never heard of.
   // Give each such place its own section instead of dropping the movement.
@@ -446,8 +384,8 @@ function generate(diags, prof, stabling, warn){
     const secName = (r.name || o).toUpperCase();
     if (sections[secName] === undefined){ sections[secName] = []; autoOrder.push(secName); }
     sections[secName].push(o); loc2sec[o] = secName;
-    warn.push(["autosec", auto.get(o) + " berthing(s) at " + o +
-               ", which is not in the section list - listed under " + secName, null, ""]);
+    warn.push(["autosec", plural(auto.get(o), "berthing") + " at " + o +
+               ", which is not in the section list — listed under " + secName, null, ""]);
   }
   const entries = new Map();   // key -> entry (insertion ordered)
   const meta = new Map();      // diagram key -> {rows,stops,stints}
@@ -456,7 +394,22 @@ function generate(diags, prof, stabling, warn){
     const rows = v.rows, stops = stopsOf(rows);
     const bnd = berthBoundaries(dlabel, stops, stabling, warn);
     const stints = []; for (let i = 0; i < bnd.length-1; i++) stints.push([bnd[i], bnd[i+1]]);
-    meta.set(dk, {rows, stops, stints, num:v.num, code:v.code, fleet:v.fleet});
+    /* The running mileage carried forward over the rows that leave the cell
+       blank - the event rows (ATTTT, DETTT) do - so any row can be asked
+       what the diagram had run by the time it got there. A row's figure is
+       the total AFTER its own leg, so what had been run when it LEFT is the
+       row before it, which is `before` below. The day's total is the last
+       figure, not the sum of them. */
+    const mlAt = new Array(rows.length);
+    let ml = null;
+    for (let i = 0; i < rows.length; i++){
+      const x = parseFloat(rows[i].ml);
+      if (isFinite(x)) ml = x;
+      mlAt[i] = ml;
+    }
+    const before = i => (i > 0 ? mlAt[i-1] : 0);
+    meta.set(dk, {rows, stops, stints, num:v.num, code:v.code, fleet:v.fleet,
+                  before, miles: ml});
     for (let si = 0; si < stints.length; si++){
       const [a,b] = stints[si];
       const origin = stops[a].loc;
@@ -466,14 +419,16 @@ function generate(diags, prof, stabling, warn){
         continue;
       }
       const grp = new Set(sections[sec]);
-      let leaveStop = null; const run = [];
+      let leaveStop = null; const run = [], rounds = [];
       for (let k = a; k <= b; k++){
         const s = stops[k];
         if (grp.has(s.loc)) run.push(s);
         if (s.dep_idx === null) continue;
         const nxt = (k+1 <= b) ? stops[k+1] : null;
         if (nxt === null) break;
-        if (!grp.has(nxt.loc) || k+1 === b){
+        /* a stop the unit came BACK to has been out of the section in
+           between, whatever its name - see runsBack() */
+        if (!grp.has(nxt.loc) || nxt.returned || k+1 === b){
           // A unit that pops out of the section and comes straight back
           // without working anything has been run round, not sent out. The
           // service that follows is the departure.
@@ -486,20 +441,29 @@ function generate(diags, prof, stabling, warn){
             for (let j = k; j < back; j++)
               if ("12".indexOf((stops[j].hc_out || "5")[0]) >= 0){ worked = true; break; }
             if (!worked){
-              const backDep = stops[back].dep_idx !== null
-                            ? rows[stops[back].dep_idx].dep : "next";
-              warn.push(["runround", v.code + v.num + " runs round via " + nxt.loc +
-                         " at " + rows[s.dep_idx].dep + " (" +
-                         mod1440(stops[back].arr - s.dep) +
-                         " min) - listed on its " + backDep + " departure instead",
-                         null, ""]);
+              rounds.push(v.code + v.num + " runs round via " + nxt.loc + " at " +
+                          padTime(rows[s.dep_idx].dep) + " (" +
+                          mod1440(stops[back].arr - s.dep) + " min)");
               continue;
             }
           }
           leaveStop = s; break;
         }
       }
-      if (leaveStop === null) continue;
+      /* What became of a run-round is not known until the search has
+         finished, so it is said afterwards rather than guessed at the point
+         it is skipped. One with NOTHING after it is the unit going to bed,
+         and the old wording - "listed on its next departure instead" - sent
+         the depot looking for a row that was never written: SG462/463 into
+         Victoria East, RM905/906 onto the Ramsgate wash road and RM30 into
+         the New Sidings — every one of the five run-round lines on the
+         Saturday 19/09 prints. */
+      if (leaveStop === null){
+        for (const r of rounds)
+          warn.push(["runround", r + " and works nothing afterwards, so it is " +
+                     "not on a sheet", null, ""]);
+        continue;
+      }
       // time it off the platform if the unit runs through the platform
       const plat = PLATFORM[sec];
       if (plat){
@@ -514,6 +478,10 @@ function generate(diags, prof, stabling, warn){
       }
       const fmRow = rows[leaveStop.dep_idx];
       const ei = exitStop.dep_idx, er = rows[ei];
+      // named with the time the row really carries, so it can be found
+      for (const r of rounds)
+        warn.push(["runround", r + " — listed on its " + padTime(er.dep) +
+                   " departure instead", null, ""]);
       // The metro book is timed off the first move, but a unit that only
       // runs empty into the platform alongside still shows where the
       // service it forms is going. The two depot sections keep their own
@@ -523,16 +491,22 @@ function generate(diags, prof, stabling, warn){
       const key = sec + "\u0000" + mins(er.dep) + "\u0000" + er.hc;
       let e = entries.get(key);
       if (!e){
-        e = {sec, key, tmin:mins(er.dep), time_raw:er.dep, hc:er.hc,
+        e = {sec, key, tmin:mins(er.dep), time_raw:padTime(er.dep), hc:er.hc,
              dest_loc:legEnd(rows, di), units:[], origins:new Set(),
              exit_fm:new Map()};
         entries.set(key, e);
       }
       e.units.push({dk, si, ei});
       e.origins.add(origin);
+      // POS 1 and 2 are read off the leg the row is TIMED from, not the leg
+      // it is bound for. Where those differ the unit has turned round inside
+      // its own section - Grove Park's country end extension, the Slade Green
+      // down end headshunt, the Victoria shed - and comes back out the other
+      // way up. The person writing the numbers down is standing there at the
+      // time printed on the sheet, so that is the order they see.
       if (e.exit_fm.size === 0){
-        const f1 = fmtParse(fmRow.fm);
-        e.exit_fm = f1.size ? f1 : fmtParse(er.fm);
+        const f1 = fmtParse(er.fm);
+        e.exit_fm = f1.size ? f1 : fmtParse(fmRow.fm);
       }
     }
   }
@@ -541,16 +515,17 @@ function generate(diags, prof, stabling, warn){
     const sec = e.sec, grp = new Set(sections[sec]);
     const blocks = [];
     for (const {dk, si, ei} of e.units){
-      const {rows, stops, stints, num, code, fleet} = meta.get(dk);
+      const {rows, stops, stints, num, code, fleet, before, miles} = meta.get(dk);
       const later = stints.slice(si+1).map(([a,]) => stops[a].loc);
       // E answers "where does it end up after this entry". An entry that comes
       // off the last berth ends wherever the diagram ends; an earlier entry
       // ends at that berth, not at the platform the empty move leaves it on.
-      const fb = finalBerth(stops, stints);
+      const fb = finalBerth(stops, stints, rows);
       const final = later.length ? fb.loc : stops[stops.length-1].loc;
       if (fb.insteadOf && later.length)
-        warn.push(["complex", code + num + " runs empty from " + fb.loc + " to " +
-                   fb.insteadOf + " at the end of the day - earlier entries show it " +
+        warn.push(["complex", code + num + (fb.works ? " goes out to work again from " +
+                   fb.loc + " and finishes at " : " runs empty from " + fb.loc + " to ") +
+                   fb.insteadOf + (fb.works ? "" : " at the end of the day") + " — earlier entries show it " +
                    "finishing at " + fb.loc, null, ""]);
       const fcode = codeFor(final, BERTH_CODE, warn, code + num);
       let Dv, Ev;
@@ -563,9 +538,9 @@ function generate(diags, prof, stabling, warn){
         Dv = (loc2sec[later[0]] !== undefined)
              ? codeFor(later[0], BERTH_CODE, warn, code + num) : "";
         Ev = fcode;
-        // If E has been collapsed back to the last berth and D points at that
-        // same berthing, it is one berth, so print it once.
-        if (fb.insteadOf && si + 1 === stints.length - 1) Dv = "";
+        // The evening's berth is not the morning's: D stays empty for it,
+        // whether E reads that berth or where a late working leaves the unit.
+        if (fb.late && si + 1 === stints.length - 1) Dv = "";
       }
       const [a,b] = stints[si];
       const i0 = stops[a].i0, nxtI = stops[b].i1;
@@ -586,14 +561,45 @@ function generate(diags, prof, stabling, warn){
         const r = rows[i];
         if (r.hc && (r.hc[0] === "1" || r.hc[0] === "2") && r.dep){ paxAfter = true; break; }
       }
-      blocks.push({dk, num, si, pos: e.exit_fm.has(num) ? e.exit_fm.get(num) : 999,
+      /* What THIS working runs, the way the 395 sheet's MG column keeps it:
+         the running total when the unit gets to the berth it is next put
+         away on, less the total when it left this one. A row's figure is the
+         total after its own leg, so both ends are read with `before`. */
+      const mgFrom = before(stops[a].dep_idx !== null ? stops[a].dep_idx : stops[a].i0);
+      const mgTo = before(stops[b].i0);
+      /* ENDS on the Metro sheet, this row's own and not the diagram's:
+         where the unit goes into a depot next - in before AM_CUTOFF is its
+         morning arrival, otherwise where it finishes the night. The same
+         rule as the weekday books (genius.js), off this book's own AM and
+         PM columns. */
+      let endsRow;
+      if (later.length === 0) endsRow = Dv ? Dv + " AM" : Ev ? Ev + " PM" : "";
+      else {
+        const nb = stops[stints[si+1][0]], nbT = nb.arr !== null ? nb.arr : nb.dep;
+        endsRow = Dv && nbT !== null && sortkey(nbT) < AM_CUTOFF ? Dv + " AM"
+                : Ev ? Ev + " PM" : "";
+      }
+      blocks.push({dk, num, code, si, sa: a, sb: b,
+                   pos: e.exit_fm.has(num) ? e.exit_fm.get(num) : 999,
                    D:Dv, E:Ev, att:attBefore, devents, bound_loc:stops[b].loc,
                    pax_after:paxAfter, later:later.length > 0,
+                   ends: endsRow, miles,
+                   mg: (mgFrom !== null && mgTo !== null && mgTo >= mgFrom)
+                       ? Math.round(mgTo - mgFrom) : undefined,
                    cls:prof.fleets[fleet]});
     }
+    /* Lowest Position first, everywhere - which is NOT the weekday rule, and
+       is the one place the two books are meant to differ. The weekday
+       per-section directions (pos_asc, road_pos_asc, the pinned order) were
+       scored against hand-marked weekday books and belong to them: carried
+       over here they reordered 53 of the 71 multi-unit entries on the
+       verified Sunday 16/08 book, and the book is right. Pinned in
+       test/data.test.mjs. */
     blocks.sort((x,y) => x.pos - y.pos || x.num - y.num);
     if (blocks.length > 1 && blocks.every(x => x.pos === 999))
-      warn.push(["order", sec + " " + e.time_raw, null, ""]);
+      warn.push(["order", sec + " " + e.time_raw + ": the prints give no " +
+                 "position for these units, so the order is unchecked — " +
+                 "compare it with the real book.", null, ""]);
     e.blocks = blocks;
     const blockNums = new Set(blocks.map(x => x.num));
     const boundsOk = blocks.every(x => grp.has(x.bound_loc));
@@ -625,26 +631,34 @@ function generate(diags, prof, stabling, warn){
     e.splits = splits;
     e.attachment = blocks.some(x => x.att);
     for (const x of blocks) x.end = "";
+    e.dest = codeFor(e.dest_loc, DEST_CODE, warn, sec + " " + e.time_raw);
     const mk = END_MARKERS[sec];
     if (mk && blocks.length > 1){
       const firstUnit = e.units.find(function(u){ return u.dk === blocks[0].dk; });
       const route = new Set(legLocs(meta.get(blocks[0].dk).rows, firstUnit.ei));
-      const dest = DEST_CODE[e.dest_loc] !== undefined ? DEST_CODE[e.dest_loc] : e.dest;
+      const dest = e.dest;
       let lead = null, rear = null;
-      if (mk.fke_leads.has(dest)){ lead = mk.fke; rear = mk.cbe; }
+      // A destination reached two ways settles it on the route first - the
+      // headcode carries it, and the leg's stop list does not.
+      const rr = routeRule(sec, dest, e.hc);
+      if (rr && rr.lead){
+        lead = mk[rr.lead]; rear = mk[rr.lead === "fke" ? "cbe" : "fke"];
+      }
+      else if (mk.fke_leads.has(dest)){ lead = mk.fke; rear = mk.cbe; }
       else if (mk.cbe_leads.has(dest) ||
                Array.from(mk.cbe_via).some(function(v){ return route.has(v); })){
         lead = mk.cbe; rear = mk.fke;
       } else {
         warn.push(["noend", sec + " " + e.time_raw + " runs to " + dest +
-                   " - no rule for which end leads, so no end marker", null, ""]);
+                   " — no rule for which end leads, so no end marker", null, ""]);
       }
       if (lead){ blocks[0].end = lead; blocks[blocks.length - 1].end = rear; }
     }
     e.note = "";
     for (const o of Array.from(e.origins).sort())
       if (NOTE_FROM_BERTH[o] !== undefined){ e.note = NOTE_FROM_BERTH[o]; break; }
-    e.dest = codeFor(e.dest_loc, DEST_CODE, warn, sec + " " + e.time_raw);
+    // two routes to one place: say which, on the destination cell
+    { const rr = routeRule(sec, e.dest, e.hc); if (rr && rr.via) e.via = rr.via; }
     const dl = e.dest_loc;
     e.time = e.time_raw.replace(/\./g, " ");
     e.suppress = (!prof.ecs_only_ok.has(sec) && !!e.hc && e.hc[0] === "5"
@@ -655,9 +669,18 @@ function generate(diags, prof, stabling, warn){
   const live = new Set();
   for (const e of entries.values()) if (!e.suppress)
     for (const x of e.blocks) live.add(x.dk + "|" + x.si);
+  /* ...or at a berth the unit really is put away on, whose only move is a
+     shunt left off inside the Grove Park depot fence - the weekday book's
+     rule (genius.js), for the same RM021/022 shape: into the depot, across
+     to the Up sidings, out on the 5F34. D says GP, where it is put away. */
+  const putAway = new Set(live);
+  for (const e of entries.values())
+    if (e.suppress && GP_DEPOT_PRINT.has(e.dest_loc) &&
+        Array.from(e.origins).every(o => GP_DEPOT_PRINT.has(o)))
+      for (const x of e.blocks) putAway.add(x.dk + "|" + x.si);
   for (const e of entries.values()){
     for (const x of e.blocks)
-      if (x.D && x.later && !live.has(x.dk + "|" + (x.si+1))) x.D = "";
+      if (x.D && x.later && !putAway.has(x.dk + "|" + (x.si+1))) x.D = "";
     const pairs = new Set(e.blocks.map(x => x.D + "\u0000" + x.E));
     e.splits_pm = (!e.splits && e.blocks.length > 1 && pairs.size > 1);
     if (e.suppress)
@@ -702,9 +725,8 @@ function dateBits(dateStr){
    thin rule under every entry. Taken from the ruled sheets. */
 const COL_SIDES = [["medium",null],["thin",null],["thin","medium"],[null,null],
                    ["thin","medium"],[null,null],[null,null],[null,"medium"]];
-/* The sheet is read in three goes across a shift, so each section is ruled off
-   with a double line where it crosses midday and 20 00. */
-const DAY_BREAKS = [12 * 60, 20 * 60];
+/* The double lines follow the weekday rule - the note in layoutBook. */
+const BREAK_GAP = SHEETS_XLSX.BREAK_GAP;
 /* The sheet is laid out once. The xlsx writer and the on-screen preview both
    read that same layout, so what you look at is what you save. */
 function layoutBook(sectionsOut, sectionOrder, headcodeSections, dateStr, allHc){
@@ -713,6 +735,9 @@ function layoutBook(sectionsOut, sectionOrder, headcodeSections, dateStr, allHc)
   const at = new Map();                       // "r,c" -> cell
   function put(r, c, v, look){
     const cell = {r:r, c:c, v:v, look:look, sides:[null,null,null,null]};
+    // the UNIT column, empty here because the prints allocate nothing:
+    // Text, the same as the weekday book, so a leading zero survives
+    if (c === SHEETS_XLSX.UNIT_COL) cell.text = true;
     cells.push(cell); at.set(r + "," + c, cell);
     return cell;
   }
@@ -725,7 +750,13 @@ function layoutBook(sectionsOut, sectionOrder, headcodeSections, dateStr, allHc)
       for (let i = 0; i < COL_SIDES.length; i++){
         const key = r + "," + (i+1);
         let cell = at.get(key);
-        if (!cell) cell = put(r, i+1, "", 0);
+        /* An empty cell the ruling brings into being still has to be
+           DRESSED, and dressed the same as the weekday book: these are the
+           cells somebody writes a unit number into, and a bare one comes out
+           in the grid default - Calibri, left - against the weekday sheet is
+           Arial, bold, centred. The looks come from the weekday layout
+           itself rather than being copied here. */
+        if (!cell) cell = put(r, i+1, "", SHEETS_XLSX.V_LOOK[i+1] || 0);
         cell.sides = [COL_SIDES[i][0], COL_SIDES[i][1], top, bottom];
       }
     }
@@ -739,12 +770,21 @@ function layoutBook(sectionsOut, sectionOrder, headcodeSections, dateStr, allHc)
     else { const c = put(r, 8, banner, 2); c.f = "H1"; }
     rowHeights.set(r, 18); first = false; r++;
     const bodyFirst = r, entryEnds = new Set(), doubleEnds = new Set();
-    let prevTk = null, prevLast = null;
+    let prevTk = null, prevLast = null, seenBreak = false;
     for (const e of sectionsOut[sec]){
       const tk = sortkey(mins(e.time_raw));
-      if (prevTk !== null)
-        for (const bound of DAY_BREAKS)
-          if (prevTk < bound && bound <= tk) doubleEnds.add(prevLast);
+      /* The weekday rule, kept in step (SHEETS_XLSX.sectionRows holds the
+         evidence): the first break of BREAK_GAP or more is ruled, and any
+         later one that leads into work after PM_BREAK - so a page carries
+         as many lines as it has such breaks. It used to rule wherever the
+         section crossed midday and 20 00, which drew a line through a
+         location busy right across the middle of the day and none through
+         one that stood idle from 08 00 to 19 00. Grove Park is never ruled:
+         neither real weekday book rules it. */
+      if (prevTk !== null && sec !== "GROVE PARK" && tk - prevTk >= BREAK_GAP) {
+        if (!seenBreak || tk >= PM_BREAK) doubleEnds.add(prevLast);
+        seenBreak = true;
+      }
       const lead = r;
       e.blocks.forEach(function(u, i){
         if (i === 0) put(r, 1, e.time + " " + e.dest, 3);
@@ -755,6 +795,11 @@ function layoutBook(sectionsOut, sectionOrder, headcodeSections, dateStr, allHc)
         const parts = [];
         if (i === 0){
           if ((allHc || headcodeSections.has(sec)) && e.hc) parts.push(e.hc);
+          /* The route goes in the notes, not against the time. Column A is
+             "HH MM DDD" in every real book and never more - the longest
+             value in any of them is nine characters - so "Via AFK" against
+             the time widened the column for the whole page. */
+          if (e.via) parts.push("Via " + e.via);
           if (e.attachment) parts.push("ATTACHMENT");
           if (e.note) parts.push(e.note);
         }
@@ -773,75 +818,176 @@ function layoutBook(sectionsOut, sectionOrder, headcodeSections, dateStr, allHc)
     if (r > bodyFirst) ruleSection(bodyFirst, r - 1, entryEnds, doubleEnds);
     rowHeights.set(r, 18); r++;
   }
-  return {cells:cells, merges:merges, rowHeights:rowHeights, maxRow:r};
+  return {cells:cells, merges:merges, rowHeights:rowHeights, maxRow:r,
+          opts:{textCols: SHEETS_XLSX.TEXT_COLS}};
 }
+/* ---- the depot's own two documents, off the weekend prints ----
+
+   The Metro book and the 395 Allocations Sheet are not berthing sheets, and
+   the weekday panel has drawn them properly for a long time while the
+   weekend panel drew all three roads with layoutBook - the same 8-column
+   berthing grid three times over, differing only in which diagrams landed
+   on it. Everything those two documents want is already worked out here, so
+   the entries are handed to SHEETS_METRO and SHEETS_HS in the shape
+   buildDate gives the weekday side and the very same code draws them.
+
+   What the prints cannot say is left out rather than invented. They do not
+   allocate units, so FORMATION and UNIT NO come out ruled and empty - which
+   is what a weekday build does too when the report has no allocation yet.
+   And they list calls, not passing points, so no 395 working names
+   Ebbsfleet or Gravesend: `hl` is left undefined and the allocation sheet
+   falls back to its standing headcode lookup for the high-level note, the
+   same as it does on a PDF-fed weekday build. */
+function weekdayShape(secsOut){
+  const secs = new Map();
+  for (const sec of Object.keys(secsOut)){
+    const list = [];
+    for (const e of secsOut[sec]){
+      list.push({
+        section: sec, time: e.tmin,
+        /* The weekday rule for whether a working is empty, so the two
+           builds of this document agree: a 1 or a 2 in front of the
+           headcode is a passenger working and everything else is empty.
+           The prints' own plus says the same thing on every real document
+           seen, but it is the headcode that decides it on the weekday side
+           and this is the weekday side's sheet. */
+        time_kind: e.hc && /^[12]/.test(e.hc) ? "pax" : "ecs",
+        dest: e.dest, headcode: e.hc || null,
+        flag: e.splits ? "SPLITS" : (e.splits_pm ? "SPLITS PM" : ""),
+        // every unit's first move of the day, off its overnight berth
+        overnight: e.blocks.every(function(x){ return x.si === 0; }),
+        units: e.blocks.map(function(x){
+          const u = { cls: x.cls, diag: dnum(x.num), code: x.code,
+                      am: x.D || "", pm: x.E || "", unit: "",
+                      ends: x.ends || "", miles: x.miles };
+          // 999 is "the prints gave no position", not a position
+          if (x.pos !== 999) u.pos = x.pos;
+          if (x.mg !== undefined) u.mg = x.mg;
+          // the stint's first and last stop, as the 395 sheet reads them
+          if (x.sa !== undefined){ u.sa = x.sa; u.sb = x.sb; }
+          return u;
+        }),
+        // which road it comes off, for the Metro book's ROAD column
+        pub: { sheet: Array.from(e.origins)[0] || "" },
+      });
+    }
+    if (list.length) secs.set(sec, list);
+  }
+  return secs;
+}
+/* The day key the two documents file a weekend build under. Their tab names
+   come from the label rather than this, but SHEETS_HS lists the days it
+   knows, so the key has to be one of them. */
+const DAY_KEY = {SUN:"SU", MON:"M", TUE:"T", WED:"W", THU:"TH", FRI:"F", SAT:"SA"};
+const DAY_WORDS = {SUN:"SUNDAY", MON:"MONDAY", TUE:"TUESDAY", WED:"WEDNESDAY",
+                   THU:"THURSDAY", FRI:"FRIDAY", SAT:"SATURDAY"};
+
 function buildBook(layout, zipFn){
   return SHEETS_XLSX.writeWorkbook([{name: "Sheet1", layout: layout}], zipFn);
 }
 const previewHtml = SHEETS_XLSX.previewHtml;
+/* One book's plain-text review list: the entry and section counts, then
+   a "- " line per review item, the repeating kinds (dwells, unlisted
+   berths, unknown codes) gathered by location. */
 function buildReport(book, nEntries, nSecs, warn){
-  const dwell = new Map(), unlisted = new Map();
-  const dest = new Map(), berth = new Map(), other = [];
+  const dwell = new Map(), unlisted = new Map(), nocode = new Map(), other = [];
+  const turnback = new Map();
   for (const [kind,a,b,c] of warn){
     if (kind === "dwell"){ if (!dwell.has(a)) dwell.set(a,[]); dwell.get(a).push(b); }
+    else if (kind === "turnback"){
+      if (!turnback.has(a)) turnback.set(a, []);
+      turnback.get(a).push(b);
+    }
     else if (kind === "unlisted") unlisted.set(a, (unlisted.get(a)||0) + 1);
-    else if (kind === "destcode"){ if (!dest.has(a)) dest.set(a,new Set()); dest.get(a).add(c); }
-    else if (kind === "berthcode"){ if (!berth.has(a)) berth.set(a,new Set()); berth.get(a).add(c); }
+    else if (kind === "nocode"){
+      if (!nocode.has(a)) nocode.set(a, new Set());
+      if (c) nocode.get(a).add(c);
+    }
     else if (kind === "suppress") other.push("suppressed positioning shunt: " + a);
     else if (kind === "autosec") other.push("new section: " + a);
-    else if (kind === "platberth") other.push("not listed: " + a);
     else if (kind === "shortberth") other.push("short stop: " + a);
     else if (kind === "complex") other.push("finish: " + a);
     else if (kind === "noend") other.push("end marker: " + a);
     else if (kind === "runround") other.push("run-round: " + a);
     else if (kind === "resolved") other.push("location read as: " + a);
-    else if (kind === "merge") other.push(a);
-    else if (kind === "nocode") other.push("no code for '" + a + "' - used '" +
-                                           a.slice(0,3).toUpperCase() + "'");
+    else if (kind === "unread") other.push("not read: " + a);
+    else if (kind === "order" || kind === "merge") other.push(a);
+    else if (kind === "stabled") other.push("standing all day: " + a +
+                                            (c ? " (" + c + ")" : ""));
     else other.push(kind + ": " + a + " " + c);
   }
   const srt = m => Array.from(m.keys()).sort();
-  let out = book + ": " + nEntries + " entries in " + nSecs + " sections\n\nReview items:\n";
+  let out = book + ": " + plural(nEntries, "entry", "entries") + " in " +
+            plural(nSecs, "section") + "\n\nReview items:\n";
   for (const loc of srt(dwell)){
     const ds = dwell.get(loc);
-    out += "- " + loc + ": " + ds.length + " station dwell(s) of " +
-           Math.min(...ds) + "-" + Math.max(...ds) + " min treated as layovers, not berths\n";
+    const lo = Math.min(...ds), hi = Math.max(...ds);
+    out += "- " + loc + ": " + plural(ds.length, "station dwell") + " of " +
+           (lo === hi ? lo : lo + " to " + hi) + " min treated as " +
+           (ds.length === 1 ? "a layover, not a berth" : "layovers, not berths") + "\n";
+  }
+  /* Said out loud, and gathered by place: one line for a spur rather than
+     one for every call at it. */
+  for (const loc of srt(turnback)){
+    const ts = turnback.get(loc);
+    const lo = Math.min(...ts), hi = Math.max(...ts);
+    out += "- " + loc + ": " + plural(ts.length, "call") + " of " +
+           (lo === hi ? lo : lo + " to " + hi) + " min treated as " +
+           (ts.length === 1 ? "a turnround, not a berthing"
+                            : "turnrounds, not berthings") +
+           " — the departure each one comes in on is already on the sheet\n";
   }
   for (const loc of srt(unlisted))
-    out += "- " + loc + ": " + unlisted.get(loc) +
-           " berth departure(s) at a location with no section — not listed\n";
-  for (const loc of srt(dest))
-    out += "- destination '" + loc + "' has no code (used fallback) at: " +
-           Array.from(dest.get(loc)).sort().join(", ") + "\n";
-  for (const loc of srt(berth))
-    out += "- berth '" + loc + "' has no code (used fallback): " +
-           Array.from(berth.get(loc)).sort().join(", ") + "\n";
+    out += "- " + loc + ": " + plural(unlisted.get(loc), "berth departure") +
+           " at a location with no section — not listed\n";
+  for (const loc of srt(nocode))
+    out += "- No code known for “" + loc + "” — printed as " +
+           loc.slice(0,3).toUpperCase() + ". Check it. Seen at: " +
+           Array.from(nocode.get(loc)).sort().join(", ") + "\n";
   for (const x of Array.from(new Set(other))) out += "- " + x + "\n";
   return out;
 }
 /* ========================= top level ============================= */
 /* ============== reissue cross-reference / merge ================== */
-function isDocxBytes(b){
-  return b && b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x03 && b[3] === 0x04;
-}
+/* The dropped files read and cross-referenced: one base document plus its
+   reissues, the diagrams merged reissue over base, the lists of what was
+   replaced and added (each diagram once, however many reissues carry it)
+   and any reader warnings. Throws on a reissue alone, two bases, or a
+   reissue for another day. */
 function mergeDocs(inputs, unzipFn){
+  const warn = [];
   const parsedDocs = inputs.map(function(f){
     const lines = readPrints(f.bytes, unzipFn);
-    return {name: f.name, bytes: f.bytes, diags: parseDiagrams(lines)};
+    return {name: f.name, bytes: f.bytes, diags: parseDiagrams(lines, warn)};
   });
   let bases = parsedDocs.filter(function(d){ return !/re-?issue/i.test(d.name); });
   let reissues = parsedDocs.filter(function(d){ return /re-?issue/i.test(d.name); });
   if (bases.length === 0 && parsedDocs.length === 1)
-    throw new Error("That looks like a reissue on its own — drop the full weekly " +
+    throw new Error("That looks like a reissue on its own — drop the full weekend " +
                     "prints with it (or first) so there is something to update.");
   if (bases.length === 0){
     parsedDocs.sort(function(a, b){ return b.diags.size - a.diags.size; });
     bases = [parsedDocs[0]];
     reissues = parsedDocs.slice(1);
   }
-  if (bases.length > 1)
-    throw new Error("More than one full prints document was dropped — drop one " +
-                    "weekly prints file plus its reissue documents.");
+  /* The base diagrams for a timetable can come as a document per day code
+     - FX, FO, SO, SUN - and are still one timetable: pooled, a number seen
+     again is kept as CODE|NUM#n, the way one document keeps it, and run()
+     picks the printing each day runs. A day's weekend prints still come as
+     one document. */
+  if (bases.length > 1){
+    if (!bases.every(function(d){ return isBasePrints(d.diags); }))
+      throw new Error("More than one full prints document was dropped — drop one " +
+                      "weekend prints file plus its reissue documents.");
+    const pool = new Map();
+    for (const d of bases) for (const v of d.diags.values()){
+      let k = v.code + "|" + v.num;
+      for (let n = 2; pool.has(k); n++) k = v.code + "|" + v.num + "#" + n;
+      pool.set(k, v);
+    }
+    bases = [{name: bases.map(function(d){ return d.name; }).join(" + "),
+              bytes: null, diags: pool, pooled: bases.length}];
+  }
   const base = bases[0];
   function docDate(d){
     for (const v of d.diags.values()) if (v.date) return v.date;
@@ -849,27 +995,20 @@ function mergeDocs(inputs, unzipFn){
   }
   const baseDate = docDate(base);
   const merged = new Map(base.diags);
-  const replaced = [], added = [];
+  const replaced = new Set(), added = new Set();
   for (const r of reissues){
     const rDate = docDate(r);
     if (baseDate && rDate && rDate !== baseDate)
       throw new Error('"' + r.name + '" is dated ' + rDate + " but the prints are " +
                       "dated " + baseDate + " — that reissue belongs to a different day.");
     for (const [k, v] of r.diags){
-      if (merged.has(k)) replaced.push(v.code + " " + v.num);
-      else added.push(v.code + " " + v.num);
+      if (base.diags.has(k)) replaced.add(v.code + " " + v.num);
+      else added.add(v.code + " " + v.num);
       merged.set(k, v);
     }
   }
   return {base: base, reissues: reissues, merged: merged,
-          replaced: replaced, added: added};
-}
-function docParaSpans2(xml){
-  const paras = [];
-  const re = /<w:p [^>]*>[\s\S]*?<\/w:p>|<w:p\/>/g;
-  let m;
-  while ((m = re.exec(xml)) !== null) paras.push([m.index, m.index + m[0].length]);
-  return paras;
+          replaced: Array.from(replaced), added: Array.from(added), warn: warn};
 }
 function paraTextX(s){
   const re = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g;
@@ -878,13 +1017,21 @@ function paraTextX(s){
   return out;
 }
 function diagSpansX(xml){
-  const paras = docParaSpans2(xml);
+  const paras = docParaSpans(xml);
   const starts = [];
   for (let i = 0; i < paras.length; i++){
     const t = paraTextX(xml.slice(paras[i][0], paras[i][1])).trim();
     if (t.indexOf("Diagram:") === 0){
-      const dm = /Diagram:\s*([A-Za-z0-9]+)/.exec(t);
-      starts.push([i, dm ? dm[1] : t]);
+      /* The same key the merge itself uses: code and number, nothing else.
+         paraTextX drops the tabs, so "Diagram:\tAZ\t601\tSu" arrives as
+         "Diagram:AZ601Su" and taking one alphanumeric run swept the DAY into
+         the key. Any difference in that trailing cell - Sat against Sa -
+         made the base and the reissue disagree, so the reissued diagram was
+         appended to the end of the document instead of replacing the
+         superseded one, while the review still reported it replaced. The
+         books were right; the document handed to the depot was not. */
+      const dm = /Diagram:\s*([A-Za-z]+)\s*(\d+)/.exec(t);
+      starts.push([i, dm ? dm[1] + "|" + parseInt(dm[2], 10) : t]);
     }
   }
   const diags = [];
@@ -894,19 +1041,25 @@ function diagSpansX(xml){
   }
   return {paras: paras, diags: diags};
 }
+/* The base .docx with every reissued diagram's paragraphs spliced over the
+   superseded ones - {name, bytes, appended}, or null when it cannot be
+   built: the base is not a .docx, or a reissue is not (its data is in the
+   books, but it has no paragraphs to splice in - and handing back the base
+   unchanged under an _UPDATED name would be worse than nothing). */
 function buildUpdatedDocx(base, reissues, unzipFn, zipFn){
   if (!isDocxBytes(base.bytes)) return null;
+  if (reissues.some(function(r){ return !isDocxBytes(r.bytes); })) return null;
   const dec = new TextDecoder("utf-8");
   const enc = new TextEncoder();
   let files;
   try{ files = unzipFn(base.bytes); } catch (e){ return null; }
   if (!files["word/document.xml"]) return null;
   let xml = dec.decode(files["word/document.xml"]);
+  const appended = [];
   for (const r of reissues){
-    if (!isDocxBytes(r.bytes)) continue;
     let rf;
-    try{ rf = unzipFn(r.bytes); } catch (e){ continue; }
-    if (!rf["word/document.xml"]) continue;
+    try{ rf = unzipFn(r.bytes); } catch (e){ return null; }
+    if (!rf["word/document.xml"]) return null;
     const rxml = dec.decode(rf["word/document.xml"]);
     const B = diagSpansX(xml), R = diagSpansX(rxml);
     const rmap = new Map();
@@ -922,8 +1075,12 @@ function buildUpdatedDocx(base, reissues, unzipFn, zipFn){
       else out.push(xml.slice(a, b));
       pos = b;
     }
+    /* A reissued diagram the base does not carry is appended rather than
+       dropped, but it is worth knowing about: with the keys agreeing it
+       should be a genuinely new diagram, not a failure to match. */
     let extra = "";
-    for (const [k, v] of rmap) if (!consumed.has(k)) extra += v;
+    for (const [k, v] of rmap)
+      if (!consumed.has(k)){ extra += v; appended.push(k.replace("|", " ")); }
     out.push(extra);
     out.push(xml.slice(pos));
     xml = out.join("");
@@ -932,43 +1089,177 @@ function buildUpdatedDocx(base, reissues, unzipFn, zipFn){
   let zipped;
   try{ zipped = zipFn(files); } catch (e){ return null; }
   const nm = base.name.replace(/\.docx$/i, "").replace(/\.doc$/i, "") + "_UPDATED.docx";
-  return {name: nm, bytes: zipped};
+  return {name: nm, bytes: zipped, appended: appended};
+}
+
+/* The whole weekend build. input: one prints file's bytes, or a list of
+   {name, bytes} (a base plus reissues); opts: allHeadcodes {road: bool},
+   splitRamsgate. Returns {date, banner, stamp, diagrams, books, merge,
+   updated}; throws a message for the drop zone when the input is not usable. */
+/* A day's prints are dated that day, From and Until alike; base diagrams
+   run over periods. */
+function isBasePrints(all){
+  return Array.from(all.values()).some(function(v){
+    return v.until && v.date && v.until !== v.date; });
+}
+/* dd/mm/yyyy <-> a UTC midnight, for walking the base diagrams' dates */
+function dmyMs(s){
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(s || "").trim());
+  return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : null;
+}
+function msDmy(ms){
+  const d = new Date(ms);
+  return String(d.getUTCDate()).padStart(2, "0") + "/" +
+         String(d.getUTCMonth() + 1).padStart(2, "0") + "/" + d.getUTCFullYear();
+}
+const WEEKDAY3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/* The base diagrams that run on a date: in their period, on a day their
+   code names. Where two printings of one number both do - an engineering
+   period's reissue inside the base period - the one starting later is the
+   more particular and wins. */
+function runningOn(all, ms){
+  const day = WEEKDAY3[new Date(ms).getUTCDay()];
+  const out = new Map(), from = new Map();
+  for (const [k, v] of all){
+    const a = dmyMs(v.date), b = dmyMs(v.until);
+    if (a !== null && ms < a) continue;
+    if (b !== null && ms > b) continue;
+    if (v.days && daysOf(v.days).indexOf(day) === -1) continue;
+    const key = k.replace(/#\d+$/, "");
+    if (out.has(key) && (from.get(key) || 0) > (a || 0)) continue;
+    out.set(key, v); from.set(key, a || 0);
+  }
+  return out;
+}
+/* Each 395 diagram's stops as the print lists them, with the formation it
+   writes against each departure, leading unit first - what the allocations
+   sheet reads a day from (SHEETS_HS.dayFromPrint). */
+function printStops(diagMap, fleets){
+  const out = [];
+  for (const v of diagMap.values()){
+    if (!Object.prototype.hasOwnProperty.call(fleets, v.fleet || "")) continue;
+    const stops = stopsOf(v.rows);
+    if (!stops.length) continue;
+    out.push({ diag: v.code + dnum(v.num), stops: stops.map(function(x){
+      const f = x.dep_idx !== null ? fmtParse(v.rows[x.dep_idx].fm) : new Map();
+      return { loc: x.loc, arr: x.arr, dep: x.dep, hcIn: x.hc_in, hcOut: x.hc_out,
+               form: Array.from(f).sort(function(p, q){ return p[1] - q[1]; })
+                 .map(function(p){ return v.code + dnum(p[0]); }) };
+    }) });
+  }
+  return out;
 }
 
 function run(input, unzipFn, zipFn, opts){
   const allHeadcodes = (opts && opts.allHeadcodes) || {};
   const inputs = Array.isArray(input) ? input : [{name: "prints.docx", bytes: input}];
   const mg = mergeDocs(inputs, unzipFn);
-  const diags = mg.merged;
-  if (diags.size === 0)
-    throw new Error("No diagrams found in that file. Check it's the weekly diagram prints.");
-  let dateStr = null;
-  for (const v of diags.values()) if (v.date){ dateStr = v.date; break; }
+  const all = mg.merged;
+  if (all.size === 0)
+    throw new Error("No diagrams found in that file. Check it's the weekend diagram prints.");
+  /* A day's prints are dated that day, From and Until alike. The BASE
+     diagrams for a timetable are not: each runs over a period, on the days
+     its code names, and a number is printed once per code and period. From
+     those the books are built for one date - opts.forDate, or the first day
+     the timetable runs - out of the diagrams that run on it; and the day
+     before's, where the base diagrams cover it, give the 395 sheet its PM
+     arrivals. */
+  const isBase = isBasePrints(all);
+  let diags, dateStr = null, base = null, prevDiags = null;
+  if (isBase){
+    const ms = Array.from(all.values()).map(function(v){ return dmyMs(v.date); })
+      .filter(function(x){ return x !== null; });
+    const ends = Array.from(all.values()).map(function(v){ return dmyMs(v.until); })
+      .filter(function(x){ return x !== null; });
+    const first = Math.min.apply(null, ms), last = ends.length ? Math.max.apply(null, ends) : null;
+    let want = opts && opts.forDate && dmyMs(opts.forDate) !== null ? dmyMs(opts.forDate) : null;
+    // no date asked for: the first day of the period anything runs on
+    if (want === null){
+      want = first;
+      for (let i = 0; i < 14 && !runningOn(all, first + i * 86400000).size; i++)
+        want = first + (i + 1) * 86400000;
+    }
+    diags = runningOn(all, want);
+    if (diags.size === 0){
+      const outside = want < first || (last !== null && want > last);
+      throw new Error(outside
+        ? msDmy(want) + " is outside these base diagrams — they run from " + msDmy(first) +
+          (last !== null ? " to " + msDmy(last) : "") + ". Pick a date in that period."
+        : "None of these base diagrams runs on a " +
+          ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(want).getUTCDay()] +
+          " — there is nothing to build for " + msDmy(want) + ". Pick another day.");
+    }
+    dateStr = msDmy(want);
+    prevDiags = runningOn(all, want - 86400000);
+    base = {from: msDmy(first), until: last !== null ? msDmy(last) : null, date: dateStr};
+  } else {
+    // a day's prints: one of each, the later printing kept, as it always was
+    diags = new Map();
+    for (const [k, v] of all) diags.set(k.replace(/#\d+$/, ""), v);
+    for (const v of diags.values()) if (v.date){ dateStr = v.date; break; }
+  }
   if (!dateStr) throw new Error("No date found in the prints — can't name the sheets.");
   const {stamp, banner} = dateBits(dateStr);
   let updated = null;
-  const mergeLines = [];
+  // the review items every book starts with: what the reader could not
+  // read, and what the reissue merge did
+  const mergeLines = mg.warn.slice();
   if (mg.reissues.length){
-    updated = buildUpdatedDocx(mg.base, mg.reissues, unzipFn, zipFn);
-    mergeLines.push(["merge", "reissue merged: " + mg.replaced.length +
-      " diagram(s) replaced" +
+    updated = mg.base.pooled ? null : buildUpdatedDocx(mg.base, mg.reissues, unzipFn, zipFn);
+    mergeLines.push(["merge", "reissue merged: " +
+      plural(mg.replaced.length, "diagram") + " replaced" +
       (mg.added.length ? ", " + mg.added.length + " added" : "") +
       " from " + mg.reissues.map(function(r){ return r.name; }).join(", ")]);
     if (mg.replaced.length)
       mergeLines.push(["merge", "replaced by reissue: " + mg.replaced.join(", ")]);
     if (mg.added.length)
       mergeLines.push(["merge", "added by reissue: " + mg.added.join(", ")]);
-    if (!updated)
-      mergeLines.push(["merge", "updated prints document not produced (the base " +
-                      "prints are not a .docx) — the books above still use the " +
-                      "merged data"]);
+    if (!updated){
+      const why = mg.base.pooled
+        ? "the base diagrams came as " + mg.base.pooled + " documents, so there is " +
+          "no one document to splice the reissue into"
+        : !isDocxBytes(mg.base.bytes)
+        ? "the base prints are not a Word document, so there is nothing to " +
+          "splice the reissue into"
+        : mg.reissues.some(function(r){ return !isDocxBytes(r.bytes); })
+        ? "the reissue was not a Word document, so its diagrams could not be " +
+          "spliced in"
+        : "the Word document could not be rebuilt";
+      mergeLines.push(["merge", "updated prints document not produced — " + why +
+                      " — the books above still use the merged data"]);
+    }
   }
-  const learned = new Set();
+  /* A place a unit is shunted at ('#') is learned as somewhere units are
+     put away - but not where trains leave in passenger service. One '#' on
+     a platform used to make the station a siding for the WHOLE day: every
+     call there on every diagram became a berthing, the books listed every
+     departure from it, and nearly every unit "ended" there. That is the
+     shape of the 10/11 October prints - every departure from Hastings and
+     Victoria, everything ending VIC AM and PM - and the Week 27 Saturday
+     prints with one Vic (E) row marked '#' do the same: 82 Mainline lines
+     become 152, and 223 cells read VIC. The '#' still makes its own stop a
+     berthing (berthBoundaries reads it off the stop); it no longer speaks
+     for every other diagram that calls there. */
+  const paxFrom = new Set();
+  for (const v of diags.values())
+    for (const r of v.rows)
+      if (r.loc && r.dep && /^[12]/.test(r.hc || "")) paxFrom.add(r.loc);
+  const learned = new Set(), notLearned = new Map();
   for (const v of diags.values()){
     for (let i = 0; i < v.rows.length; i++)
-      if (v.rows[i].ev === "#")
-        learned.add(v.rows[i].loc || (i > 0 ? v.rows[i-1].loc : ""));
+      if (v.rows[i].ev === "#"){
+        const at = v.rows[i].loc || (i > 0 ? v.rows[i-1].loc : "");
+        if (!at) continue;
+        if (!paxFrom.has(at)){ learned.add(at); continue; }
+        if (!notLearned.has(at)) notLearned.set(at, new Set());
+        notLearned.get(at).add(v.code + v.num);
+      }
   }
+  for (const [at, ds] of notLearned)
+    mergeLines.push(["merge", at + ": shunted (#) on " + plural(ds.size, "diagram") +
+      " (" + Array.from(ds).sort().join(", ") + "), but trains leave it in " +
+      "passenger service, so only " + (ds.size === 1 ? "that stop is" : "those stops are") +
+      " treated as a berth there — not every call at it"]);
   const stabling = new Set(BASE_STABLING);
   for (const x of learned) stabling.add(x);
   for (const x of TRANSIT) stabling.delete(x);
@@ -980,26 +1271,234 @@ function run(input, unzipFn, zipFn, opts){
     const secs = gen.out;
     const n = Object.values(secs).reduce((a,v) => a + v.length, 0);
     if (n === 0){ books.push({label:prof.label, road:prof.road, skipped:true}); continue; }
+    /* The Metro and High Speed roads are the depot's own documents, drawn
+       by the same code the weekday panel uses. Only the mainline road is a
+       berthing book on a weekend. */
+    if (prof.road === "Metro" || prof.road === "High Speed"){
+      const isMetro = prof.road === "Metro";
+      const dayName = dateBits(dateStr).banner.slice(0, 3);
+      const dk = DAY_KEY[dayName] || "M";
+      const labels = {}, dates = {}, shaped = {};
+      labels[dk] = banner;
+      dates[dk] = dateStr.replace(/\/(\d\d)(\d\d)$/, "/$2");   // dd/mm/yy, as the sign-off writes it
+      shaped[dk] = weekdayShape(secs);
+      /* The 395 sheet reads the whole day, not just the departures: each
+         diagram's stops off the print, with the formation it writes against
+         every departure, so every column the weekday sheet fills from the
+         reports is filled here too - bar the units, which a print does not
+         name and the stock controller chooses. Last night's arrivals come
+         from the day before's Summary and Detail where they were dropped
+         with the print (opts.hsPrev). */
+      let hsDays;
+      if (!isMetro){
+        hsDays = Object.assign({}, (opts && opts.hsPrev) || {});
+        hsDays[dates[dk]] = SHEETS_HS.dayFromPrint(dates[dk], printStops(diags, prof.fleets));
+        const prevDay = SHEETS_HS.dayBefore(dates[dk]);
+        // base diagrams: the day before is in the same document, where it runs
+        if (!hsDays[prevDay] && prevDiags){
+          const prev = printStops(prevDiags, prof.fleets);
+          if (prev.length) hsDays[prevDay] = SHEETS_HS.dayFromPrint(prevDay, prev);
+        }
+        if (!hsDays[prevDay])
+          warn.push(["merge", "PM arrivals: empty — drop the Diagram Summary and " +
+            "Diagram Detail for " + prevDay + " with the print and last night's " +
+            "arrivals fill in"]);
+      }
+      const sheets = isMetro
+        ? SHEETS_METRO.sheetsFor(shaped, labels, gen.order, dates,
+                                 DAY_WORDS[dayName] || "")
+        : SHEETS_HS.sheetsFor(shaped, labels, dates, hsDays, opts && opts.titles,
+                              { sanding: !(opts && opts.sanding === false) });
+      const name = (isMetro ? "METRO_SHEETS_" : "HS_SHEETS_") + stamp + ".xlsx";
+      const nSecs = Object.keys(secs).length;
+      for (const note of (sheets.notes || [])) warn.push(["merge", note]);
+      books.push({label: prof.label, road: prof.road, name,
+                  kind: isMetro ? "metro" : "hs", sheets,
+                  xlsx: sheets.length ? SHEETS_XLSX.writeWorkbook(sheets, zipFn) : null,
+                  reportName: name.replace(/\.xlsx$/, ".report.txt"),
+                  report: buildReport(name, n, nSecs, warn),
+                  entries: n, sections: nSecs, reviews: warn.length, classes: classesOf(secs),
+                  sectionCounts: Object.keys(secs).map(s2 => [s2, secs[s2].length])});
+      continue;
+    }
     const tag = prof.tag ? "_" + prof.tag : "";
-    const name = "SHEETS" + tag + "_" + stamp + ".xlsx";
-    const layout = layoutBook(secs, gen.order, prof.headcode_sections, dateStr,
-                              !!allHeadcodes[prof.road]);
-    const xlsx = buildBook(layout, zipFn);
-    const nSecs = Object.keys(secs).length;
-    books.push({label:prof.label, road:prof.road, name, xlsx, layout,
-                reportName: name.replace(/\.xlsx$/, ".report.txt"),
-                report: buildReport(name, n, nSecs, warn),
-                entries:n, sections:nSecs, reviews:warn.length,
-                sectionCounts: Object.keys(secs).map(s => [s, secs[s].length])});
+    /* The depot's own base sheets keep Ramsgate as a book of its own -
+       RAM_SHEETS beside SHEETS - and the weekday panel has always split it
+       the same way. opts.splitRamsgate does it here too; without the flag
+       the one combined book comes out exactly as it always has, which is
+       what the golden tests hold the engine to. */
+    const parts = (opts && opts.splitRamsgate && !prof.tag &&
+                   secs.RAMSGATE && secs.RAMSGATE.length &&
+                   Object.keys(secs).length > 1)
+      ? [{file: "RAM_SHEETS_", label: "Ramsgate", road: "RAM SHEETS",
+          secs: {RAMSGATE: secs.RAMSGATE}},
+         {file: "SHEETS_", label: prof.label, road: prof.road,
+          secs: Object.fromEntries(Object.entries(secs)
+            .filter(function(e){ return e[0] !== "RAMSGATE"; }))}]
+      : [{file: "SHEETS" + tag + "_", label: prof.label, road: prof.road,
+          secs: secs}];
+    for (const part of parts){
+      const pn = Object.values(part.secs).reduce(function(a, v){ return a + v.length; }, 0);
+      const name = part.file + stamp + ".xlsx";
+      const layout = layoutBook(part.secs, gen.order, prof.headcode_sections,
+                                dateStr, !!allHeadcodes[prof.road]);
+      const xlsx = buildBook(layout, zipFn);
+      const nSecs = Object.keys(part.secs).length;
+      books.push({label: part.label, road: part.road, name, xlsx, layout,
+                  reportName: name.replace(/\.xlsx$/, ".report.txt"),
+                  report: buildReport(name, pn, nSecs, warn),
+                  entries: pn, sections: nSecs, reviews: warn.length, classes: classesOf(part.secs),
+                  sectionCounts: Object.keys(part.secs).map(s => [s, part.secs[s].length])});
+    }
   }
-  return {date: dateStr, banner, stamp, diagrams: diags.size, books,
+  return {date: dateStr, banner, stamp, diagrams: diags.size, books, base,
           merge: mg.reissues.length
             ? {replaced: mg.replaced, added: mg.added,
                reissueNames: mg.reissues.map(function(r){ return r.name; })}
             : null,
           updated: updated};
 }
-root.SheetsEngine = {run, PROFILES, docxParagraphs, parseDiagrams, dateBits,
+/* ============ the base diagrams, a week at a time ============
+   Dropped on the weekend panel, the base diagrams build a WEEK: one book per
+   road - Mainline, Ramsgate, Metro, High Speed - with a sheet per DAY TYPE,
+   named the way the depot's own base template names them ("MAY MONDAY").
+   A day type is a run of days that work the same diagrams after the same
+   night: Tuesday to Thursday are one, but Monday is not one of them, because
+   its PM arrivals are Sunday night's. In the usual book that is Monday,
+   Tuesday to Thursday, Friday, Saturday and Sunday. Each is built by run()
+   for its first day, exactly as that single day would be, and the sheets are
+   gathered by road - so a week cannot build differently from its days. The
+   week is the one holding opts.forDate, or the first full week the
+   timetable runs. A day's own prints are handed straight to run(). */
+const DAY_MS = 86400000;
+const DAY_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+function runWeek(input, unzipFn, zipFn, opts){
+  const inputs = Array.isArray(input) ? input : [{name: "prints.docx", bytes: input}];
+  const all = mergeDocs(inputs, unzipFn).merged;
+  if (!all.size || !isBasePrints(all)) return run(input, unzipFn, zipFn, opts);
+  const froms = Array.from(all.values()).map(function(v){ return dmyMs(v.date); })
+    .filter(function(x){ return x !== null; });
+  const ends = Array.from(all.values()).map(function(v){ return dmyMs(v.until); })
+    .filter(function(x){ return x !== null; });
+  const first = Math.min.apply(null, froms), last = ends.length ? Math.max.apply(null, ends) : null;
+  const dow = ms => new Date(ms).getUTCDay();
+  const pick = opts && opts.forDate && dmyMs(opts.forDate) !== null ? dmyMs(opts.forDate) : null;
+  const monday = pick !== null ? pick - ((dow(pick) + 6) % 7) * DAY_MS
+                               : first + ((8 - dow(first)) % 7) * DAY_MS;
+  // which printings run on a day, as one comparable string
+  const ids = new Map(); let n = 0;
+  for (const v of all.values()) ids.set(v, n++);
+  const sig = ms => Array.from(runningOn(all, ms).values())
+    .map(function(v){ return ids.get(v); }).sort(function(a, b){ return a - b; }).join(",");
+  const groups = [];
+  for (let i = 0; i < 7; i++){
+    const ms = monday + i * DAY_MS;
+    const today = sig(ms);
+    if (!today) continue;                         // nothing runs that day
+    const key = today + "|" + sig(ms - DAY_MS);
+    const g = groups[groups.length - 1];
+    if (g && g.key === key && g.last === ms - DAY_MS) { g.last = ms; g.days.push(ms); }
+    else groups.push({key, first: ms, last: ms, days: [ms]});
+  }
+  if (!groups.length)
+    throw new Error("None of these base diagrams runs in the week of " + msDmy(monday) +
+      " — they run from " + msDmy(first) + (last !== null ? " to " + msDmy(last) : "") +
+      ". Pick a date in that period.");
+  const tt = MON3[new Date(first).getUTCMonth()];
+  const mmyy = String(new Date(first).getUTCMonth() + 1).padStart(2, "0") + "/" +
+               String(new Date(first).getUTCFullYear() % 100).padStart(2, "0");
+  const short = ms => DAY_FULL[dow(ms)].slice(0, 3).toUpperCase();
+  for (const g of groups){
+    g.type = g.days.length === 1 ? DAY_FULL[dow(g.first)].toUpperCase()
+                                 : short(g.first) + "-" + short(g.last);
+    g.tab = (tt + " " + g.type).slice(0, 31);
+    g.title = (g.days.length === 1 ? DAY_FULL[dow(g.first)]
+               : DAY_FULL[dow(g.first)] + " to " + DAY_FULL[dow(g.last)]) + " " + mmyy;
+    g.res = run(input, unzipFn, zipFn, Object.assign({}, opts, {
+      forDate: msDmy(g.first),
+      // base: the sheet carries the AZ1 / AZ9 count as well
+      titles: {today: g.title, yday: DAY_FULL[dow(g.first - DAY_MS)] + " " + mmyy, base: true}}));
+  }
+  const weekStamp = "BASE_WC_" + dateBits(msDmy(monday)).stamp.replace(/^[A-Z]{3}_/, "");
+  // gather each road's sheets across the day types, in the first build's order
+  // the usual order of the books: the day type that built the most of them
+  const roads = groups.map(function(g){ return g.res.books.map(function(b){ return b.road; }); })
+    .sort(function(a, b){ return b.length - a.length; })[0].slice();
+  for (const g of groups) for (const b of g.res.books)
+    if (roads.indexOf(b.road) === -1) roads.push(b.road);
+  const books = roads.map(function(road){
+    const parts = groups.map(function(g){
+      return {g, b: g.res.books.find(function(x){ return x.road === road; })}; })
+      .filter(function(p){ return p.b && !p.b.skipped; });
+    const any = groups.map(function(g){ return g.res.books.find(function(x){ return x.road === road; }); })
+      .find(Boolean);
+    if (!parts.length) return {label: any.label, road, skipped: true};
+    const sheets = [];
+    for (const {g, b} of parts){
+      if (b.sheets && b.kind === "metro")
+        for (const sh of b.sheets) sheets.push({name: (sh.name + " " + g.type).slice(0, 31), layout: sh.layout});
+      else if (b.sheets)
+        for (const sh of b.sheets) sheets.push({name: g.tab, layout: sh.layout});
+      else sheets.push({name: g.tab, layout: b.layout});
+    }
+    const b0 = parts[0].b;
+    const name = b0.name.replace(parts[0].g.res.stamp, weekStamp);
+    const items = [];
+    for (const {g, b} of parts)
+      for (const l of b.report.split("\n")) if (l.startsWith("- ")) items.push("- " + g.tab + ": " + l.slice(2));
+    const entries = parts.reduce(function(a, p){ return a + p.b.entries; }, 0);
+    return {label: b0.label, road, name, kind: b0.kind || "week", sheets,
+            xlsx: sheets.length ? SHEETS_XLSX.writeWorkbook(sheets, zipFn) : null,
+            reportName: name.replace(/\.xlsx$/, ".report.txt"),
+            report: name + ": " + plural(entries, "entry", "entries") + " over " +
+              plural(parts.length, "day type") + "\n\nReview items:\n" +
+              items.map(function(l){ return l + "\n"; }).join(""),
+            entries, sections: parts[0].b.sections, reviews: items.length,
+            // every class any day type of the week carries
+            classes: Array.from(new Set([].concat.apply([], parts.map(function(p){
+              return p.b.classes || []; })))).sort()};
+  });
+  const g0 = groups[0].res;
+  return {date: msDmy(monday), banner: "THE WEEK OF " + dateBits(msDmy(monday)).banner,
+          stamp: weekStamp, diagrams: groups.reduce(function(a, g){ return a + g.res.diagrams; }, 0),
+          books, merge: g0.merge, updated: g0.updated,
+          base: {from: msDmy(first), until: last !== null ? msDmy(last) : null,
+                 date: msDmy(monday), week: msDmy(monday),
+                 types: groups.map(function(g){ return g.tab; })}};
+}
+
+/* The classes a book's entries carry, for the trains on its card: a unit's
+   cls is "4 375", "4 375-9", "5 376" - the class is its three digits. */
+function classesOf(secs){
+  const out = new Set();
+  for (const list of Object.values(secs || {}))
+    // an entry here keeps its units as blocks; the weekday shape as units
+    for (const e of list || []) for (const u of e.blocks || e.units || []){
+      const m = /(\d{3})/.exec(String(u.cls || "").split(" ").pop());
+      if (m) out.add(m[1]);
+    }
+  return Array.from(out).sort();
+}
+
+/* What dropped prints are, before anything is built: "base" for the base
+   diagrams of a timetable (a period and day codes), "day" for a day's
+   prints, null for neither - so each tab can send the other's along. */
+function printsKind(inputs, unzipFn){
+  let any = false;
+  for (const f of inputs){
+    let diags;
+    try { diags = parseDiagrams(readPrints(f.bytes, unzipFn), null); }
+    catch (e) { continue; }
+    if (!diags.size) continue;
+    any = true;
+    if (isBasePrints(diags)) return "base";
+  }
+  return any ? "day" : null;
+}
+
+root.SheetsEngine = {run, runWeek, printsKind, PROFILES, docxParagraphs, parseDiagrams,
+                    looksLikePrints, printsFromCsv,
                     previewHtml, resolveStation, codeFor, looksLikeStabling,
                     DEST_CODE, BERTH_CODE};
 })(typeof globalThis !== "undefined" ? globalThis : this);

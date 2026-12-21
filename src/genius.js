@@ -1,20 +1,21 @@
-/* GENIUS - build daily berthing sheets from the Genius Diagram Summary +
-   Diagram Detail PDF reports, applying the weekend sheet builder's rulebook:
-   stints between berth boundaries, section groups, run-round suppression,
+/* GENIUS - the weekday pipeline: the Diagram Summary + Diagram Detail pair
+   from Genius (as PDFs, as CSV exports, or one of each) or the two Integrale
+   CSVs, read into one shape and put through the house rulebook: stints
+   between berth boundaries, section groups, run-round suppression,
    first-departure sections, D/E columns, ECS suppression, END markers, and
    the weekend engine's own station resolver for every code. */
 const GENIUS = (() => {
   const { CODE2NAME, GROUP_EXTRA, STABLE_CODES, NAME_CODE, FIX_CODE,
-          MINOR_SPUR, BERTH_AREAS, PROFILES_G, ORDER_FIX,
-          SA_CLASS_RE, SA_BERTH_CLASS, SA_NO_12CAR, SA_NO_12CAR_DEST,
-          SA_NO_CLEARANCE, SA_LONE_2CAR_DEST } = SHEETS_DATA;
+          MINOR_SPUR, BERTH_AREAS, PROFILES_G, ORDER_FIX, ORDER_FIX_UNTIL,
+          PLATFORM_TURN, TRAIN_TURNS, WAITS_FOR_WORK,
+          routeRule } = SHEETS_DATA;
   const END_MARKERS = SHEETS_DATA.END_MARKERS_GENIUS;
   /* sorted diagram list -> the places an order was written down for it.
      Bare keys are left out on purpose: they fire everywhere, so they can
      never be the pin that quietly missed. */
-  const ORDER_FIX_KEYS = (() => {
+  function orderFixKeys(table) {
     const m = new Map();
-    for (const k of Object.keys(ORDER_FIX)) {
+    for (const k of Object.keys(table)) {
       const i = k.indexOf("|");
       if (i < 0) continue;
       const diags = k.slice(i + 1);
@@ -22,8 +23,27 @@ const GENIUS = (() => {
       m.get(diags).add(k.slice(0, i));
     }
     return m;
-  })();
-  const { DAY_ROLL, AM_CUTOFF, PM_BREAK, RUN_ROUND, runsOf } = SHEETS_RULEBOOK;
+  }
+  /* Every pin, split into the location it names and the units it names, so a
+     formation can be compared against it loosely. A pin is keyed on an EXACT
+     set of diagram numbers, which is its weak point: when a formation loses
+     or gains a unit the key stops matching and the sheet goes quietly back
+     to guessing. That is what happened to the Ramsgate orders the day
+     043/044/910 ran as 043/044, and the same-set check above cannot see it,
+     because the set is not the same. */
+  function orderFixNear(table) {
+    return Object.keys(table).map(k => {
+      const i = k.indexOf("|");
+      return { key: k,
+               sec: i < 0 ? null : k.slice(0, i).replace(/ \d\d[ +]\d\d$/, ""),
+               set: new Set((i < 0 ? k : k.slice(i + 1)).split(",")) };
+    });
+  }
+  /* The locations the books actually print a page for. */
+  const PAGE_SECTIONS = new Set([...SHEETS_DATA.MAIN_ORDER,
+    ...SHEETS_DATA.METRO_ORDER, ...SHEETS_DATA.HS_ORDER]);
+  const { DAY_ROLL, AM_CUTOFF, PM_BREAK, RUN_ROUND, BERTH_STAY,
+          runsOf } = SHEETS_RULEBOOK;
   // ---- pdf text extraction (machine reports; Flate streams) ----
   function inflate(u8) { return fflate.unzlibSync(u8); }
   function latin(u8) {
@@ -32,6 +52,19 @@ const GENIUS = (() => {
       s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
     return s;
   }
+  // strings whose baselines are within this many PDF units are one line -
+  // the report's rows are 12 apart, and a string never sits between two
+  const LINE_Y_TOL = 2;
+  // an average glyph is about this fraction of the font size wide in the
+  // report's face; it only has to place the END of a string well enough
+  // to tell a column gap from a word space
+  const GLYPH_W = 0.55;
+  // a gap narrower than this between one string's end and the next's start
+  // is a word space; anything wider is a column break
+  const COL_GAP = 4;
+  /* The report PDF's bytes -> its text, one line per printed row with a
+     double space at every column break. No PDF library: the Flate streams
+     are inflated and just the text-placing operators are read. */
   function pdfText(u8) {
     const s = latin(u8);
     const out = [];
@@ -60,9 +93,9 @@ const GENIUS = (() => {
           } else t = op.replace(/\) *Tj$/, "").slice(1);
           t = t.replace(/\\([()\\])/g, "$1")
                .replace(/\\(\d{1,3})/g, (a, b) => String.fromCharCode(parseInt(b, 8)));
-          const key = Math.round(y / 2) * 2;
+          const key = Math.round(y / LINE_Y_TOL) * LINE_Y_TOL;
           if (!lines.has(key)) lines.set(key, []);
-          lines.get(key).push([x, t, x + t.length * fsz * 0.55]);
+          lines.get(key).push([x, t, x + t.length * fsz * GLYPH_W]);
         }
       }
       const keys = [...lines.keys()].sort((a, b) => b - a);
@@ -70,7 +103,7 @@ const GENIUS = (() => {
         const parts = lines.get(k).sort((a, b) => a[0] - b[0]);
         let line = "", endX = null;
         for (const [px, pt, pe] of parts) {
-          if (endX !== null) line += (px - endX < 4) ? "" : "  ";
+          if (endX !== null) line += (px - endX < COL_GAP) ? "" : "  ";
           line += pt; endX = pe;
         }
         out.push(line);
@@ -82,33 +115,92 @@ const GENIUS = (() => {
   // ---- report parsing ----
   const HC = /^\d[A-Z]\d\d[A-Z]{0,2}$/, TM = /^\d\d:\d\d$/;
   const mins = t => parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(3), 10);
+  /* A clock cell as the exports write it, or null if it is not one. Excel
+     drops the leading zero when a CSV is opened and saved again ("8:34:00"
+     for 08 34), and mins() reads that as 04 34 with nothing said. */
+  const tmin = v => {
+    const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(v == null ? "" : v).trim());
+    if (!m) return null;
+    const h = +m[1], mi = +m[2];
+    return (h < 24 && mi < 60) ? h * 60 + mi : null;
+  };
   const sortkey = t => (t % 1440) < DAY_ROLL ? (t % 1440) + 1440 : (t % 1440);
-  function parseSummary(txt) {
+  /* The time in the diagram's own day, for the AM and PM columns. The
+     readers roll a diagram's clock on past midnight - 25:08, 27:05 - and a
+     time they rolled stays in the night it belongs to. sortkey folds every
+     time back onto one clock face so departures sort, which read RM013's
+     27:05 finish in Ramsgate depot on 26/10 as 03:05, five minutes into a
+     new day - a morning - and put RE in the AM column of its last row. */
+  const dayT = t => t >= 1440 ? t : sortkey(t);
+  /* The Summary PDF's text -> one row per working: {date, diag, fleet, pos,
+     start, from, to, end}, times in minutes. Rows are anchored on the two
+     clock cells, so which optional columns the report carries does not
+     matter. `notes`, when given, collects a line for every row whose POS
+     cell was not a number and was taken as 1. */
+  function parseSummary(txt, notes) {
     const rows = [];
     let date = null;
     for (const raw of txt.split("\n")) {
       const l = raw.trim();
-      const dm = /Diagram Summary for:\s*(\d\d\/\d\d\/\d\d)/.exec(l);
-      if (dm) { date = dm[1]; continue; }
+      const dm = /Diagram Summary for:\s*(\d\d\/\d\d\/\d{2,4})/.exec(l);
+      if (dm) { date = shortDate(dm[1]); continue; }
       const t = l.split(/\s{2,}/);
       if (!/^[A-Z]{2}\d{3}$/.test(t[0] || "")) continue;
-      if (t.length < 8 || !TM.test(t[4]) || !TM.test(t[7])) continue;
-      rows.push({ date, diag: t[0], fleet: t[1], pos: parseInt(t[3], 10),
-                  start: mins(t[4]), from: t[5], to: t[6], end: mins(t[7]) });
+      /* The columns are DIAGRAM, UNITS, FLEET, OFF, START FUEL, POS, AT,
+         FROM, TO, AT, WORKS … - and an empty cell leaves no token behind, so
+         counting positions only holds while the same cells happen to be
+         blank. UNITS is blank on a report printed before the units are
+         allocated and filled on a day-of one: the moment it appears every
+         field shifts right, POS is read as the start time, and the row is
+         dropped without a word - 155 of 322 diagrams on the 17/08 export.
+         Anchor on the two clock fields the way parseDetail does, and read
+         the neighbours off them; then it does not matter which of the
+         optional columns the report carries. */
+      const at = [];
+      for (let i = 1; i < t.length && at.length < 2; i++)
+        if (TM.test(t[i])) at.push(i);
+      if (at.length < 2) continue;
+      const [i1, i2] = at;
+      // POS sits immediately before the start time, FROM immediately after
+      // it, and TO immediately before the end time
+      if (i1 < 2 || i2 - i1 < 2) continue;
+      const fleet = t.slice(1, i1).find(v => /^\d{3}\/\d$/.test(v)) || null;
+      /* A blank POS cell leaves no token, so the one before the start time
+         is then START FUEL ("0.00") - and parseInt of that is 0, or NaN for
+         anything odder, neither of which is a place in a formation. Only a
+         whole number is a Position; anything else is 1, said out loud, the
+         way the CSV readers' `|| 1` already treats it. */
+      const posCell = t[i1 - 1], posGiven = /^\d+$/.test(posCell);
+      const pos = posGiven ? parseInt(posCell, 10) : 1;
+      if (!posGiven && notes)
+        notes.push(date + " " + t[0] + ": the Summary gives no Position for" +
+          " this working — taken as 1, so a formation it is part of may print" +
+          " the wrong way round. Check it against the real book.");
+      /* UNITS sits between the diagram and the fleet on a report printed
+         after allocation - "375609." or "395011, 395023." - and is what the
+         berth-request road looks a unit up by. Read from every cell before
+         the start time, since a blank cell leaves no token to count. */
+      const unitsRaw = t.slice(1, i1).filter(v => /\d{6}/.test(v)).join(" ");
+      rows.push({ date, diag: t[0], fleet, pos,
+                  start: mins(t[i1]), from: t[i1 + 1], to: t[i2 - 1],
+                  end: mins(t[i2]), unit: unitNo(unitsRaw), units: unitList(unitsRaw) });
     }
     return rows;
   }
 
+  /* The Detail PDF's text -> Map date -> Map diagram -> itinerary rows
+     {code, name, arr, dep, hc, act}, times rolled forward past midnight as
+     the diagram runs (so they only ever go up). */
   function parseDetail(txt) {
     const byDate = new Map();
     let cur = null, prev = -1;
     for (const raw of txt.split("\n")) {
       const l = raw.trim();
       // full header, or the degraded form where "Diagram"/"On" were lost
-      const dm = /Diagram\s+([A-Z]{2}\s?\d\s?\d\s?\d)\s+On\s+(\d\d\/\d\d\/\d\d)/.exec(l)
-              || /^([A-Z]{2}\s?\d\s?\d\s?\d)\s+(\d\d\/\d\d\/\d\d)$/.exec(l);
+      const dm = /Diagram\s+([A-Z]{2}\s?\d\s?\d\s?\d)\s+On\s+(\d\d\/\d\d\/\d{2,4})/.exec(l)
+              || /^([A-Z]{2}\s?\d\s?\d\s?\d)\s+(\d\d\/\d\d\/\d{2,4})$/.exec(l);
       if (dm) {
-        const diag = dm[1].replace(/\s+/g, ""), date = dm[2];
+        const diag = dm[1].replace(/\s+/g, ""), date = shortDate(dm[2]);
         if (!byDate.has(date)) byDate.set(date, new Map());
         cur = []; byDate.get(date).set(diag, cur); prev = -1;
         continue;
@@ -132,7 +224,10 @@ const GENIUS = (() => {
         prev = Math.max(prev, v);
         if (k === "arr") arr = v; else dep = v;
       }
-      cur.push({ code: t[0], name, arr, dep, hc: hc ? hc.slice(0, 4) : null });
+      // the shunt marker survives the column split as a token of its own
+      const ev = t.find(v => /^(ATTTT|ATTACH|DETACH|DETTT)$/i.test(v)) || null;
+      cur.push({ code: t[0], name, arr, dep, hc: hc ? hc.slice(0, 4) : null,
+                 act: t.indexOf("#") > 0 ? "#" : null, ev: ev ? ev.toUpperCase() : null });
     }
     return byDate;
   }
@@ -148,20 +243,34 @@ const GENIUS = (() => {
   };
   const sameArea = (a, b) =>
     a === b || BERTH_AREAS.some(g => g.has(a) && g.has(b));
-  const SE = () => (typeof SheetsEngine !== "undefined" ? SheetsEngine : null);
+  // The weekend engine, which loads before this module and lends it the
+  // station resolver and the stabling-name test.
+  const SE = () => SheetsEngine;
   // Sidings, depots and sheds only — see data.js STABLE_CODES.
-  const isStabling = s => STABLE_CODES.has(s.code) ||
-    (SE() ? SE().looksLikeStabling(locName(s))
-          : /(sd|sdg|sids?|sidings?|dep|depot|shed|yard|yd|dms|ebs)\s*$/i.test(locName(s)));
+  const isStabling = s => STABLE_CODES.has(s.code) || SE().looksLikeStabling(locName(s));
+  /* The resolver's guesses, written for the review list. Its own record is
+     a tuple - ["resolved", "X read as Y CRS (or A, B?)", conf, where] or
+     ["nocode", X, null, where] - and a tuple joined with spaces is not a
+     sentence anybody can act on. */
   function viaResolver(name, table, warn, where) {
-    const se = SE();
-    if (!se) return name.slice(0, 3).toUpperCase();
     const local = [];
-    const c = se.codeFor(name, table, local, where);
-    for (const w of local)
-      if (!(w[0] === "resolved" && (w[2] === "high" || w[2] === "manual")))
-        warn.push({ sec: null,
-                    msg: w.map(x => x == null ? "" : x).join(" ").trim() });
+    const c = SE().codeFor(name, table, local, where);
+    const CONF = { low: "low confidence", table: "matched in the code table" };
+    for (const w of local) {
+      if (w[0] === "resolved" && (w[2] === "high" || w[2] === "manual")) continue;
+      let msg;
+      if (w[0] === "nocode")
+        msg = "No code known for “" + name + "” at " + where + " — printed as " +
+              c + ". Check it.";
+      else {
+        const m = /^(.*) read as (.*?) ([A-Z]{2,4})(?: \(or (.*)\?\))?$/.exec(w[1] || "");
+        msg = "Location look-up: “" + name + "” read as " +
+              (m ? m[2] + " (" + m[3] + ")" : String(w[1] || "").replace(/^.* read as /, "")) +
+              " — " + (CONF[w[2]] || (w[2] + " confidence")) + " — at " + where +
+              ". Check it." + (m && m[4] ? " It could also be " + m[4] + "." : "");
+      }
+      warn.push({ sec: null, msg });
+    }
     return c;
   }
   function destCode(name, warn, where) {
@@ -169,7 +278,7 @@ const GENIUS = (() => {
     if (NAME_CODE[nm0]) return NAME_CODE[nm0];
     const d = SHEETS_CORE.destTlc(name);
     if (d && !d.includes("?")) return FIX_CODE[d] || d;
-    const c = viaResolver(name, SE() ? SE().DEST_CODE : {}, warn, where);
+    const c = viaResolver(name, SE().DEST_CODE, warn, where);
     return FIX_CODE[c] || c;
   }
   // corrections learned from the hand-built sheets: these beat whatever
@@ -179,21 +288,52 @@ const GENIUS = (() => {
     if (NAME_CODE[nm]) return NAME_CODE[nm];
     const r = SHEETS_CORE.amPm([[nm, 0, null, true, "settle"]], []);
     if (r[1]) return FIX_CODE[r[1]] || r[1];
-    const c = viaResolver(name, SE() ? SE().BERTH_CODE : {}, warn, where);
+    /* The berth table itself, before any guessing. amPm answers nothing for
+       a place it will not berth a unit at - the headshunts and depot
+       extensions in NON_BERTH_VISIT - but the Genius engine does split the
+       day there (they are in STABLE_CODES), and the column then needs the
+       code the table gives that road, not the resolver's first three
+       letters ("GRO" for the Grove Park headshunt). */
+    const bi = SHEETS_CORE.BERTH_SHEETS[nm];
+    if (bi && bi[1]) return FIX_CODE[bi[1]] || bi[1];
+    const c = viaResolver(name, SE().BERTH_CODE, warn, where);
     return FIX_CODE[c] || c;
   }
   const DAY_OF = { 1: "M", 2: "T", 3: "W", 4: "TH", 5: "F" };
   const DAY_NAME = { M: "MON", T: "TUE", W: "WED", TH: "THU", F: "FRI" };
   function dayKey(date) {
-    const [d, mo, y] = date.split("/").map(Number);
-    return DAY_OF[new Date(2000 + y, mo - 1, d).getDay()] || null;
+    const [d, mo, y] = String(date || "").split("/").map(Number);
+    if (!d || !mo || !y) return null;
+    return DAY_OF[new Date(y < 100 ? 2000 + y : y, mo - 1, d).getDay()] || null;
   }
   // ---- the weekend engine's shapes, over Genius itineraries ----
+  /* Itinerary rows -> stops: consecutive rows at one location collapse into
+     one {code, name, arr, dep, hcIn, hcOut, act[, ml]}, the headcode it
+     arrived under and the one it leaves under carried separately. */
+  /* ...unless the unit went away and came back. A Genius Detail lists every
+     call, so its rows at one code are always one stand; but the weekend
+     prints, read as a Detail by the berth road, list only where a diagram
+     does something, and a Cannon Street rounder - out on a 2P, back to C St
+     - is C St rows one after another. A row that ARRIVES after a passenger
+     working left the same place starts a stop of its own, as the weekend
+     engine's runsBack() does. */
+  function runsBack(raw) {
+    const out = [];
+    for (const [i, j1] of runsOf(raw, s => s.code, null)) {
+      let s = i, away = false;
+      for (let k = i; k <= j1; k++) {
+        const r = raw[k];
+        if (k > s && away && r.arr !== null && r.arr !== undefined) { out.push([s, k - 1]); s = k; away = false; }
+        if (r.dep !== null && r.dep !== undefined && /^[12]/.test(r.hc || "")) away = true;
+      }
+      out.push([s, j1]);
+    }
+    return out;
+  }
   function stopsOf(raw) {
-    // collapse consecutive same-location rows; carry identities in and out
     const out = [];
     let lastHc = null;
-    for (const [i, j1] of runsOf(raw, s => s.code, null)) {
+    for (const [i, j1] of runsBack(raw)) {
       const grp = raw.slice(i, j1 + 1);
       let hcOut = null;
       for (let k = grp.length - 1; k >= 0; k--) if (grp[k].hc) { hcOut = grp[k].hc; break; }
@@ -201,7 +341,17 @@ const GENIUS = (() => {
       for (const x of grp) if (x.arr !== null) { arr = x.arr; break; }
       let dep = null;
       for (let k = grp.length - 1; k >= 0; k--) if (grp[k].dep !== null) { dep = grp[k].dep; break; }
-      out.push({ code: grp[0].code, name: grp[0].name, arr, dep, hcIn: lastHc, hcOut });
+      // ml: the running mileage on ARRIVAL here - a stint's own mileage is
+      // the delta between its two ends' figures. Only set where the source
+      // carries it (the CSV does, the PDF does not), so the collapsed stops
+      // keep the exact shape the golden tests pin on the PDF path.
+      let ml;
+      for (const x of grp) if (x.ml !== undefined) { ml = x.ml; break; }
+      const stop = { code: grp[0].code, name: grp[0].name, arr, dep,
+                     hcIn: lastHc, hcOut,
+                     act: grp.some(x => x.act === "#") ? "#" : null };
+      if (ml !== undefined) stop.ml = ml;
+      out.push(stop);
       if (hcOut) lastHc = hcOut;
     }
     return out;
@@ -211,18 +361,69 @@ const GENIUS = (() => {
   // even after a 40-minute sit (the manual's 14+41 / 15+43 / 16 27
   // Ashford rows prove it). Only the SHUNT SPURS - places that host
   // brief working calls all day and are never listed as re-departures -
-  // need a stay of berthing length before they split.
-  const BERTH_STAY = 65;
-  function boundaries(stops) {
+  // need a stay of berthing length before they split. The threshold is the
+  // rulebook's, because the weekend pipeline holds its spurs to it too.
+  /* The roads inside the Grove Park depot fence. A move from one of these to
+     another never leaves the depot, so it is a shunt the sheets do not carry -
+     the units have not gone anywhere a reader needs telling about. GRVPK, the
+     station, is deliberately absent: depot to platform is a real departure. */
+  const GP_DEPOT = new Set(["GRVPCSD", "GRVPDCE", "GRVPDLE", "GRVPKDS",
+                            "GRVPKUS", "GRVPUHS"]);
+  /* A unit that stands in a PLATFORM long enough has been berthed there as
+     far as the sheet is concerned - GT120/GT121 arrive at Victoria at 22 40
+     and leave at 23 40 for Meopham, and the book carries that line. But a
+     platform is not a siding, so this is not the general rule: it fires only
+     where the report says the unit was actually shunted on the spot ("#"),
+     or where the operator has asked for platform stands to be included.
+     Everything else long enough to be one is named on the review list
+     instead - between three and fourteen a day across the reports seen. */
+  function platformStand(s) {
+    if (isStabling(s)) return null;               // already a berth
+    if (s.arr === null || s.dep === null) return null;
+    let dwell = s.dep - s.arr;
+    if (dwell < 0) dwell += 1440;
+    if (dwell < RUN_ROUND) return null;           // a turnround, not a stand
+    return { dwell, shunted: s.act === "#" };
+  }
+  /* The stops that split a diagram's day into stints: the first and last
+     stop, every stabling location where the identity changes (a minor spur
+     only after a berthing-length stay), and a platform stand the report
+     shunts or opts.platformStands asks for. Returns the sorted indexes;
+     opts.seen collects every platform stand looked at, taken or not. */
+  function boundaries(stops, opts) {
+    opts = opts || {};
     const b = new Set();
     for (let k = 0; k < stops.length; k++) {
       const s = stops[k];
       if (k === 0 || k === stops.length - 1) { b.add(k); continue; }
-      if (!isStabling(s) || s.hcIn === s.hcOut) continue;
-      if (MINOR_SPUR.has(s.code)) {
-        const dwell = (s.arr !== null && s.dep !== null) ? s.dep - s.arr : null;
-        if (dwell !== null && dwell < BERTH_STAY) continue;
+      if (!isStabling(s)) {
+        const st = platformStand(s);
+        if (st && (st.shunted || opts.platformStands) && s.hcIn !== s.hcOut) {
+          b.add(k);
+          if (opts.seen) opts.seen.push({ k, dwell: st.dwell, shunted: st.shunted,
+                                          took: true });
+        } else if (st && s.hcIn !== s.hcOut && opts.seen) {
+          opts.seen.push({ k, dwell: st.dwell, shunted: false, took: false });
+        }
+        continue;
       }
+      if (s.hcIn === s.hcOut) continue;
+      const dwell = (s.arr !== null && s.dep !== null) ? s.dep - s.arr : null;
+      if (MINOR_SPUR.has(s.code) && dwell !== null && dwell < BERTH_STAY) continue;
+      /* A run through the washer and straight back where it came from is a
+         trip, not a berthing: the unit leaves from the platform it arrived
+         at, that departure is already on the sheet, and the hand book prints
+         nothing for the wash itself. Deliberately not a general out-and-back
+         rule - the sidings either side of it look identical in shape, and the
+         books DO list every re-departure off those (the 14+41 / 15+43 / 16 27
+         Ashford rows above). Only a washer road, only when it goes back
+         whence it came, only inside the run-round window, only if nothing
+         was worked while it was away. */
+      if (/WASHER/.test(SHEETS_CORE.norm(locName(s))) &&
+          k > 0 && k + 1 < stops.length &&
+          stops[k - 1].code === stops[k + 1].code &&
+          dwell !== null && dwell <= RUN_ROUND &&
+          (s.hcIn || "5")[0] === "5" && (s.hcOut || "5")[0] === "5") continue;
       b.add(k);
     }
     return Array.from(b).sort((x, y) => x - y);
@@ -246,7 +447,11 @@ const GENIUS = (() => {
     }
     return out;
   }
-  function buildDate(date, sumRows, details, prof, warn) {
+  /* One date, one fleet profile -> the writer-shaped sections: Map section
+     -> entries. `anyShunt` says whether the date's reports carry the shunt
+     column at all (settled once per date, over every fleet); `stockOut`,
+     when given, collects the stock-requirements count by section. */
+  function buildDate(date, sumRows, details, prof, warn, fx, anyShunt, stockOut) {
     const core = SHEETS_CORE;
     const meta = new Map(), summ = new Map();
     // The Genius summary carries one row per working, and a unit's Position
@@ -261,13 +466,35 @@ const GENIUS = (() => {
     // Position for a working that departs at t: the row covering it, else the
     // last one to have started. (An Integrale export has a single row per
     // diagram, so this always lands on it.)
-    const posAt = (rows, t) => {
+    /* the Summary row (diagram section) a departure falls in - its Position,
+       and when that section started */
+    const posRowAt = (rows, t) => {
       const k = sortkey(t);
       for (const r of rows)
-        if (sortkey(r.start) <= k && k <= sortkey(r.end)) return r.pos;
+        if (sortkey(r.start) <= k && k <= sortkey(r.end)) return r;
       let best = rows[0];
       for (const r of rows) if (sortkey(r.start) <= k) best = r;
-      return best.pos;
+      return best;
+    };
+    const posAt = (rows, t) => posRowAt(rows, t).pos;
+    /* The allocated unit, taken the same way round as the Position: off the
+       working being printed, not off the diagram's first row - a diagram
+       whose morning is cancelled keeps its summary row with the allocation
+       blank while the unit is named on the workings that survived, and
+       reading row one printed nothing at all for it.
+
+       Only ever off the row covering this departure. A diagram allocated in
+       the morning and not yet in the evening used to have the morning's unit
+       carried down its whole day, so evening departures nobody had allocated
+       came out with a unit against them - the tool answering a question the
+       plan had not. An allocation is the planner's to make: where the report
+       does not name one for this working the cell stays empty, ruled, for
+       the depot to write in, which is what the rulebook says it does. */
+    const unitAt = (rows, t) => {
+      const k = sortkey(t);
+      for (const r of rows)
+        if (r.unit && sortkey(r.start) <= k && k <= sortkey(r.end)) return r.unit;
+      return "";
     };
     const autoSec = new Map();
     const secOf = (stop, endpoint) => {
@@ -276,26 +503,92 @@ const GENIUS = (() => {
       if (!isStabling(stop) && !endpoint) return null;
       const nm = core.norm(locName(stop));
       if (!autoSec.has(nm)) {
-        const se = SE();
-        const r = se ? se.resolveStation(locName(stop)) : null;
+        const r = SE().resolveStation(locName(stop));
         const secName = ((r && r.name) || locName(stop)).toUpperCase();
         autoSec.set(nm, secName);
         warn.push({ sec: secName, msg: date + " " + locName(stop) +
-                  " is not in the section list - listed under " + secName });
+                  " is not in the section list — listed under " + secName });
       }
       return autoSec.get(nm);
     };
     // scope + stints
     for (const [diag, raw] of details) {
       const srs = summ.get(diag);
-      const sr = srs && srs[0];
+      /* Which book the diagram belongs to comes from the first row that
+         names a fleet this book knows, not from row one flat: a diagram
+         whose morning is cancelled can leave a row behind with the fleet
+         cell empty, and reading only that would drop the whole diagram -
+         its whole afternoon with it - without a word.
+
+         Belt and braces rather than a reported fault: 811/812 lost their
+         unit numbers, not their rows, and no export held has a blank fleet
+         cell on row one. */
+      const sr = srs && (srs.find(r => r.fleet in prof.fleets) || srs[0]);
       if (!sr || !(sr.fleet in prof.fleets)) continue;
       if (!raw.length) { warn.push({ sec: null, msg: date + " " + diag + ": no detail itinerary" }); continue; }
       const stops = stopsOf(raw);
-      const bnd = boundaries(stops);
+      /* Platform stands long enough to be a berthing: taken when the report
+         shunted the unit there or the operator asked for them, and named on
+         the review list either way so the decision is never silent. */
+      const stood = [];
+      const bnd = boundaries(stops, { platformStands: !!fx.platformStands,
+                                      seen: stood });
+      for (const st of stood) {
+        const at = stops[st.k];
+        /* Only where the book HAS a page. A unit standing at St Pancras,
+           Swanley, Margate or Maidstone East is not a berthing question:
+           nothing berths there as far as these sheets are concerned, and
+           without this the list fills with places nobody would look up.
+           Six a day across the reports seen, against thirty-seven. */
+        const secHere = secOf(at, false);
+        if (!secHere || !PAGE_SECTIONS.has(secHere)) continue;
+        const hh = t => String(Math.floor(t / 60) % 24).padStart(2, "0") + " " +
+                        String(t % 60).padStart(2, "0");
+        warn.push({ sec: secHere,
+          msg: (st.took ? "Taken as a berthing — " : "Not counted as a berthing — ") +
+            core.norm(locName(at)) + " " + hh(at.dep) + " (" + diag.slice(2) +
+            "): the unit stands in the platform for " +
+            (st.dwell >= 120 ? Math.round(st.dwell / 60) + " hours"
+                             : st.dwell + " minutes") +
+            (st.shunted ? " and the report shunts it there, so it is berthed"
+                        : ". Tick “Count long platform stands” to put it" +
+                          " on the sheet") });
+      }
       const stints = [];
       for (let i = 0; i < bnd.length - 1; i++) stints.push([bnd[i], bnd[i + 1]]);
-      meta.set(diag, { stops, stints, sum: sr, sums: srs });
+      meta.set(diag, { stops, stints, sum: sr, sums: srs, miles: raw.miles });
+    }
+    /* The mirror of "no detail itinerary": a diagram this book owns that
+       the detail report never mentions is dropped without a word. */
+    for (const [diag, srs] of summ) {
+      if (details.has(diag) || !(srs[0].fleet in prof.fleets)) continue;
+      warn.push({ sec: null, msg: date + " " + diag + ": in the summary but" +
+        " missing from the detail report — its rows are NOT in this book" });
+    }
+    /* ---- stock requirements ----
+       How many diagrams start the day out of each location? Every diagram
+       is counted once, at its first stint's origin - the simple check the
+       depot actually makes against the form, and the same number a person
+       gets by running a finger down a section's morning departures.
+       Counted per section by the book's own fleet label ("4 375",
+       "3 375", "5 376"...) because those are the columns of the depot's
+       stock requirements form. Collected only when the caller asks (the
+       mainline book), and entirely additive: nothing the golden suite
+       compares carries it. */
+    if (stockOut) {
+      for (const [, m] of meta) {
+        /* a diagram whose itinerary collapsed to one stop has no stint at
+           all - nothing to berth, and nothing standing to count */
+        if (!m.stints.length) continue;
+        const origin = m.stops[m.stints[0][0]];
+        const sec = secOf(origin, true);
+        if (sec === null) continue;
+        const cls = prof.fleets[m.sum.fleet];
+        if (!cls) continue;
+        if (!stockOut.has(sec)) stockOut.set(sec, new Map());
+        const g = stockOut.get(sec);
+        g.set(cls, (g.get(cls) || 0) + 1);
+      }
     }
     const entries = new Map();
     for (const [diag, m] of meta) {
@@ -314,8 +607,15 @@ const GENIUS = (() => {
         // timed off the final in-group stop that is a genuine call (a
         // fleeting ECS pass of the station is not one). A hop out of the
         // section and straight back with nothing worked is a run-round.
+        /* The stop at b is the NEXT stint's origin and its departure is that
+           stint's departure, so the walk stops short of it: a berth ->
+           platform -> berth shunt inside one section (Ashford 14+41 down
+           sidings to east sidings, out again at 16+27) otherwise printed the
+           shunt with the 16+27's time and headcode. Only the diagram's last
+           stop, which begins nothing, is walked to. */
+        const end = b === stops.length - 1 ? b : b - 1;
         let leaveIdx = null, lastGood = null;
-        for (let k = a; k <= b; k++) {
+        for (let k = a; k <= end; k++) {
           const s = stops[k];
           if (k > a && !inGrp(s)) {
             let back = null;
@@ -347,6 +647,16 @@ const GENIUS = (() => {
         if (prof.firstDepAll || prof.firstDep.has(sec)) {
           for (let k = a; k <= b; k++) if (stops[k].dep !== null) { exitIdx = k; break; }
         }
+        /* Drawing forward into a headshunt is not leaving: the unit stands
+           there and goes when the road is set, which is the time the book
+           writes (Grove Park 5S07 - out of the Up C.H.S at 05 14, away from
+           the Up Headshunt at 05 25). */
+        while (!prof.firstDepAll && exitIdx < leaveIdx) {
+          const nx = stops[exitIdx + 1];
+          if (!nx || !/HEADSHUNT|HSHNT/i.test(locName(nx))) break;
+          if (nx.arr === null || nx.dep === null || nx.dep <= nx.arr) break;
+          exitIdx++;
+        }
         // The metro book is timed off the first move, but a unit that only
         // runs empty from its berth into the platform alongside still shows
         // where the service it forms is going - the destination and the
@@ -359,22 +669,34 @@ const GENIUS = (() => {
         let e = entries.get(key);
         if (!e) {
           e = { sec, tmin: er.dep, hc: er.hcOut, hc0: stops[a].hcOut,
+                hcWork: stops[leaveIdx].hcOut,
                 destStop: legEnd(stops, destIdx),
-                route: legRoute(stops, destIdx), units: [], origins: new Set() };
+                route: legRoute(stops, destIdx), units: [], origins: new Set(),
+                originCodes: new Set() };
           entries.set(key, e);
         }
-        e.units.push({ diag, si, exitIdx });
+        e.units.push({ diag, si, exitIdx, leaveIdx });
         e.origins.add(core.norm(locName(origin)));
+        e.originCodes.add(origin.code);
       }
     }
     /* Where these units part company: the first point their itineraries stop
        being the same train. Two diagrams worked as one formation carry
        identical rows until they divide, so the first row that differs is the
        parting - and if one simply runs out first, that is where it left. */
-    function partsAt(diags) {
-      const seqs = diags.map(d => (meta.get(d) || {}).stops).filter(Boolean);
+    function partsAt(diags, from) {
+      /* Each unit read from ITS OWN departure on this entry: units that
+         reached the berth off different roads at different times are one
+         train from the moment they leave it (Grove Park 16+50 - 910 came in
+         at 08 55 off Ramsgate, 059 at 14 16 off St Leonards, and they run
+         to Ashford as one). The arrival minute leaves the key for the same
+         reason. */
+      const seqs = diags.map((d, j) => {
+        const st = (meta.get(d) || {}).stops;
+        return st ? st.slice(from && from[j] != null ? from[j] : 0) : null;
+      }).filter(Boolean);
       if (seqs.length !== diags.length || seqs.length < 2) return null;
-      const key = s => s.code + "@" + s.arr + "/" + s.dep + "/" + (s.hcOut || "");
+      const key = s => s.code + "@" + s.dep + "/" + (s.hcOut || "");
       const n = Math.min(...seqs.map(s => s.length));
       for (let i = 0; i < n; i++)
         if (new Set(seqs.map(s => key(s[i]))).size !== 1) {
@@ -386,12 +708,83 @@ const GENIUS = (() => {
       const last = short[short.length - 1];
       return last.arr !== null ? last.arr : last.dep;
     }
+    /* When each block's Position was given: the start of the Summary
+       section it comes from. Kept beside the block, not on it (an entry
+       keeps the exact shape the golden test pins). */
+    const posFrom = new WeakMap();
     // per-unit derivations
-    for (const e of entries.values()) {
+    /* Does this train leave by the end that reads lowest Position first? The
+       road alone does not settle it: Ashford's Down Sidings face London and the
+       coast (outAsc in the fleet profiles). */
+    function leavesAsc(e, road, blocks) {
+      const rule = road !== null && prof.outAsc ? prof.outAsc.get(road) : undefined;
+      if (!rule || !blocks.length) return false;
+      return blocks.every(x => {
+        const { stops } = meta.get(x.diag), at = stops[x.li];
+        let to = null;
+        for (let k = x.li + 1; k < stops.length && to === null; k++)
+          if (stops[k].code !== at.code) to = stops[k].code;
+        return at.code === rule.via && rule.to.has(to);
+      });
+    }
+    /* ---- the afternoon's order from the morning's ----
+       How many times a unit changed ends between leaving one place and
+       leaving another: 0 or 1 for each stop on the way, and null as soon as
+       one of them is somewhere the tables cannot answer for. */
+    const roadOf = c => GP_DEPOT.has(c) ? "GRVPK" : c;
+    function turnAt(stops, k) {
+      const s = stops[k];
+      if (TRAIN_TURNS.ends.has(s.code)) return 1;
+      if (TRAIN_TURNS.necks.has(s.code)) return s.arr !== null && s.dep !== null && s.dep > s.arr ? 1 : 0;
+      const a = stops[k - 1] ? roadOf(stops[k - 1].code) : null;
+      const b = stops[k + 1] ? roadOf(stops[k + 1].code) : null;
+      if (a === null || b === null) return null;
+      if (a === b) return 1;
+      const side = TRAIN_TURNS.sides[s.code];
+      if (side && side[a] && side[b]) return side[a] === side[b] ? 1 : 0;
+      /* One headcode all the way through is one train that did not change
+         ends. An empty one can, at a place with yards either side of it, so
+         where the table names the place only a passenger train is taken so. */
+      const through = s.hcIn && s.hcIn === s.hcOut && !isStabling(s);
+      return through && (!side || /^[12]/.test(s.hcOut)) ? 0 : null;
+    }
+    /* The order these units are in as they leave here, given only the order
+       they left somewhere else in earlier today: the same if they have changed
+       ends an even number of times since, the other way up if odd. They have to
+       have been one train every step of the way - the same workings at the same
+       minutes - because a unit that parts and joins again may join the other
+       end. null where that, or a turn, cannot be settled. */
+    const ordered = [];
+    function orderFromBefore(e, blocks) {
+      const path = (d, a, b) => meta.get(d).stops.slice(a, b + 1)
+        .map(s => s.code + "/" + s.dep + "/" + s.hcOut).join(" ");
+      for (let i = ordered.length - 1; i >= 0; i--) {
+        const was = ordered[i], from = blocks.map(x => was.blocks.find(y => y.diag === x.diag));
+        if (!from.every(Boolean) || !from.every((y, j) => y.li < blocks[j].li)) continue;
+        const p0 = path(blocks[0].diag, from[0].li, blocks[0].li);
+        if (!blocks.every((x, j) => path(x.diag, from[j].li, x.li) === p0)) return null;
+        if (was.unsure) return null;
+        const { stops } = meta.get(blocks[0].diag);
+        let n = 0;
+        for (let k = from[0].li + 1; k <= blocks[0].li; k++) {
+          const t = turnAt(stops, k);
+          if (t === null) return null;
+          n += t;
+        }
+        const order = was.blocks.map(y => y.diag).filter(d => blocks.some(x => x.diag === d));
+        return n % 2 ? order.reverse() : order;
+      }
+      return null;
+    }
+    /* In time order where one row's order is worked out from an earlier one's;
+       otherwise as they were found, which is what every other export prints. */
+    const walk = fx.amOnly && prof.bucket === "main"
+      ? [...entries.values()].sort((a, b) => a.tmin - b.tmin) : [...entries.values()];
+    for (const e of walk) {
       const blocks = [];
       for (const u of e.units) {
         const m = meta.get(u.diag);
-        const { stops, stints, sum, sums } = m;
+        const { stops, stints, sum, sums, miles } = m;
         const later = stints.slice(u.si + 1).map(([a]) => stops[a]);
         // finalBerth: still on a berth at 20 00 = the PM end point, as long
         // as the late working keeps the unit in the same berthing area (see
@@ -399,91 +792,447 @@ const GENIUS = (() => {
         // night, and the sheets follow it there.
         const lastStint = stints[stints.length - 1];
         const lb = stops[lastStint[0]], lastStop = stops[stops.length - 1];
-        const lateMove = !!stints.length &&
-          core.norm(locName(lb)) !== core.norm(locName(lastStop)) &&
-          lb.dep !== null && sortkey(lb.dep) >= PM_BREAK;
-        const fbLoc = lateMove && sameArea(areaOf(lb), areaOf(lastStop))
-          ? lb : lastStop;
+        /* Does it go out and WORK again after that berth, or only run empty?
+           A passenger departure anywhere after it is the unit going out for
+           real; ECS all the way is the unit taking itself home. */
+        let worksAfter = false;
+        for (let i = lastStint[0]; i < stops.length; i++)
+          if (stops[i].hcOut && /^[12]/.test(stops[i].hcOut) &&
+              stops[i].dep !== null) { worksAfter = true; break; }
+        /* The rule, as the hand-written TUE 18/08 book settles it across the
+           four shapes it has to tell apart: the evening berth holds as the
+           PM end point when the unit goes out to WORK again afterwards
+           (RM301, Ramsgate then 2U80 to Gillingham: RE) or when the move
+           keeps it inside one berthing area (RM058, West Marina shunted to
+           Hastings: XSE); an empty run out of the area to somewhere it can
+           stable is the unit going home, and the sheets follow it there
+           (GT103/104, Ashford East to Folkestone: FKE; SG810, Dartford to
+           Slade Green: SG) - except from Ramsgate depot, which the depot
+           settled in December (RM901, out empty to Ashford at 23+10: RE). The "can stable" clause is what keeps a terminal
+           platform from becoming a berth: 465s whose day ends at Cannon
+           Street or Charing Cross still read their sidings. */
+        /* Two questions, and they are not the same one. lateBerth asks
+           whether the unit stood somewhere into the evening and then moved
+           on at all - that is what empties the AM column, because an entry
+           for such a stint is a PM entry whatever happens next. lateMove
+           asks the narrower question above: is that berth the PM END POINT,
+           or was it only a staging post on the way home? */
+        /* "Moved on at all" includes coming back. RM013 on 26/10 is put
+           away at Ramsgate depot at 22 17, goes out at 01+08 to Herne Bay
+           and back, and finishes in the same depot at 03 05. Asked as "did
+           it finish somewhere else?", that read as no late berth, and its
+           Dover Priory 06 45 row carried RE in the AM column for a berth it
+           does not reach until the evening. The rest of the rule is
+           unchanged: the PM column was already RE either way. */
+        /* ...and it has to be the EVENING's berth. A unit put away at
+           Victoria at 09 20 that does not go out again until ten at night is
+           still on it at 20 00, and read VIC in the PM column when it
+           finished somewhere else altogether. In before the cutoff it is the
+           unit's morning berth, which the AM column already says; the PM one
+           is wherever the late working leaves it. */
+        const lateBerth = !!stints.length &&
+          lb.dep !== null && dayT(lb.dep) >= PM_BREAK &&
+          (lb.arr === null || dayT(lb.arr) >= AM_CUTOFF);
+        // waiting in Victoria's sidings for a late train is not finishing there
+        const waiting = worksAfter && WAITS_FOR_WORK.has(lb.code) &&
+          !sameArea(areaOf(lb), areaOf(lastStop));
+        const lateMove = lateBerth && !waiting &&
+          (worksAfter || sameArea(areaOf(lb), areaOf(lastStop)) ||
+           !isStabling(lastStop) ||
+           // ...or it is Ramsgate depot, however the unit leaves (heldTill)
+           !!(prof.heldTill && prof.heldTill.has(lb.code)));
+        /* A diagram that goes out a THIRD time has two PM berths, and the
+           column means a different one on each row. 375/3 diagram 301 works
+           out of Grove Park, stands at Ramsgate from 20 34, then goes out
+           again to finish at Gillingham depot: the Ashford and Grove Park
+           rows read RE, because Ramsgate is where the unit is until that
+           last journey, and only the row for the journey itself reads GI.
+           377 diagram 103/104 is the same shape - AM GP, PM AFE, then away
+           to the Folkestone train roads - and the operator wants it read
+           the same way, in service or empty. So: every row before the last
+           journey carries the last BERTH; the last journey's own row falls
+           through to lastStop below and carries where it finishes. */
+        const fbLoc = lateMove ? lb : lastStop;
         const finalStop = later.length ? fbLoc : lastStop;
         const fc = bcode(locName(finalStop), warn, u.diag);
         let D = "", E = "";
         if (later.length === 0) {
+          /* Nothing later, so this berth IS the unit's day, and which column
+             it belongs in is the one question AM_CUTOFF answers. It used to
+             be a bare 16:00 here, so a day finishing at 15 50 read AM in a
+             weekday book and PM in a weekend one. One rule, one figure:
+             core.js owns it and the rulebook carries it. */
           const t = lastStop.arr !== null ? lastStop.arr : lastStop.dep;
-          if (t !== null && sortkey(t) < 16 * 60) { D = fc; E = ""; }
+          if (t !== null && dayT(t) < AM_CUTOFF) { D = fc; E = ""; }
           else { D = ""; E = fc; }
         } else {
           D = secOf(later[0], false) !== null ? bcode(locName(later[0]), warn, u.diag) : "";
           E = fc;
           // The berth the unit sits on into the night is its PM one wherever
           // it ends up afterwards, so the AM column stays empty for it.
-          if (lateMove && u.si + 1 === stints.length - 1) D = "";
+          if (lateBerth && u.si + 1 === stints.length - 1) D = "";
+        }
+        /* ENDS on the Metro sheet is this row's, not the diagram's: where
+           the unit goes into a depot next. In before AM_CUTOFF is its morning
+           arrival (GP AM); otherwise it reads where the unit finishes the
+           night (SG PM) - the AM and PM columns of the berthing books, put
+           the depot's way. Read off the whole diagram, a unit that came back
+           in after the morning peak and went out again for the evening read
+           PM on every row, and the Metro sheets showed nothing but PM. */
+        let endsRow;
+        if (later.length === 0) endsRow = D ? D + " AM" : E ? E + " PM" : "";
+        else {
+          const nb = later[0], nbT = nb.arr !== null ? nb.arr : nb.dep;
+          endsRow = D && nbT !== null && dayT(nbT) < AM_CUTOFF ? D + " AM"
+                  : E ? E + " PM" : "";
         }
         let paxAfter = false;
         for (let i = u.exitIdx + 1; i < stops.length; i++) {
           const s = stops[i];
           if (s.hcOut && /^[12]/.test(s.hcOut) && s.dep !== null) { paxAfter = true; break; }
         }
-        // where and when this unit's stint ENDS: units bound for the same
-        // next berth at the same time never parted on this entry - their
-        // later parting is SPLITS PM business, settled by D/E
-        const bEnd = stops[stints[u.si][1]];
-        const path = bEnd.code + "@" + (bEnd.arr !== null ? bEnd.arr : bEnd.dep);
-        blocks.push({ diag: u.diag, si: u.si, pos: posAt(sums, e.tmin), D, E,
-                      cls: prof.fleets[sum.fleet], paxAfter, path,
-                      later: later.length > 0 });
+        /* Was this unit actually shunted while it stood here? Genius marks a
+           move on the spot with "#" in the activity column. A stand with one
+           is the unit being put away; a stand without one can be a pause on
+           the way to somewhere else. */
+        const shunted = (() => {
+          const [sa, sb] = stints[u.si];
+          for (let k = sa; k <= sb; k++) if (stops[k].act === "#") return true;
+          return false;
+        })();
+        /* The allocation sheet's MG is per WORKING, not per day: AZ623 is
+           143 miles on its 09+54 row and 182 on its 16+26 one. The stint's
+           span in running miles gives exactly that. */
+        const [sa2, sb2] = stints[u.si];
+        const mg = stops[sa2].ml !== undefined && stops[sb2].ml !== undefined
+          ? Math.round(stops[sb2].ml - stops[sa2].ml) : undefined;
+        /* Whether this WORKING runs over the high level: a leg between
+           Ebbsfleet and Gravesend, either way round, is over it; a stint
+           with no such leg is not. Per stint, not per diagram - their own
+           tab bears that out on 18/08, where "not over high level" sits on
+           AZ623's morning and evening rows while the diagram's positioning
+           start does make the transit. */
+        let hl = false;
+        for (let k = sa2; k < sb2; k++) {
+          const p = stops[k].code, q = stops[k + 1].code;
+          if ((p === "EBSFLTI" && q === "GRVSEND") ||
+              (p === "GRVSEND" && q === "EBSFLTI")) { hl = true; break; }
+        }
+        /* Does this working turn round in its section's platform? It backs
+           in off the berth and pulls out the other end only if it arrives
+           from the same side as it leaves towards - and then the formation
+           stands the other way up from the order the Position column gives,
+           which is the order it left the BERTH in. false = it did not turn
+           (or never called), null = it called but a side is not in the
+           table, and then nothing is assumed and the review list says so. */
+        let turn = false;
+        const pt = PLATFORM_TURN[e.sec];
+        if (pt) {
+          /* The platform call this ENTRY is timed off - the last platform
+             call at or before the stint's real exit from the section
+             (leaveIdx: on a first-move profile exitIdx is the berth itself,
+             and a search bounded by that never found the platform, so the
+             Metro and High Speed books never turned anything). Not the FIRST
+             call in the stint: RM029/030 start their day IN the Hastings
+             platform, shunt out to Signal 70 and come back, and the turn
+             happens on the return. Bounded by the exit on purpose - a later
+             out-and-back inside the same stint (Ramsgate sees them) belongs
+             to a later departure, not this one. */
+          let k = -1;
+          const lim = Math.min(u.leaveIdx, sb2);
+          for (let i = sa2; i <= lim && i < stops.length; i++)
+            if (stops[i].code === pt.platform) k = i;
+          /* It has only turned round if it came INTO the platform from
+             somewhere else on this same working. One that starts in the
+             platform never backed in, so it stands as the numbers give it. */
+          if (k > sa2) {
+            const from = stops[k - 1].code;
+            let to = null;
+            for (let a = k + 1; a < stops.length; a++)
+              if (stops[a].code !== pt.platform) { to = stops[a].code; break; }
+            const sf = pt.side[from], st = pt.side[to];
+            turn = (sf && st) ? sf === st : null;
+          }
+        }
+        /* The same thing in a headshunt: it stands there and comes back out
+           the way it went in, so it leaves the other way round (neckTurn). */
+        if (prof.neckTurn) {
+          const lim = Math.min(u.leaveIdx, sb2);
+          for (let i = sa2 + 1; i <= lim && i < stops.length; i++)
+            if (prof.neckTurn.has(stops[i].code) && stops[i].arr !== null &&
+                stops[i].dep !== null && stops[i].dep > stops[i].arr) turn = !turn;
+        }
+        const blk = { diag: u.diag, si: u.si, exitIdx: u.exitIdx,
+                      endsRow, miles, mg, hl, turn,
+                      /* the stint's first and last stop, as indices into
+                         stopsOf() of the diagram's Detail: the High Speed
+                         allocations sheet reads where this part of the day
+                         ends, what it arrives on and what it passes, off the
+                         same stops the row was cut from */
+                      sa: sa2, sb: sb2, li: u.leaveIdx,
+                      pos: posAt(sums, e.tmin), D, E,
+                      cls: prof.fleets[sum.fleet], paxAfter, shunted,
+                      later: later.length > 0 };
+        // only when the export actually carries it, so an entry keeps the
+        // exact shape the golden test pins when it does not
+        const unit = unitAt(sums, e.tmin);
+        if (unit) blk.unit = unit;
+        posFrom.set(blk, posRowAt(sums, e.tmin).start);
+        blocks.push(blk);
       }
-      // Which unit leads: the whole ordering mirrors with the book's posAsc
-      // (see the fleet profiles), diagram number included - it is only a
-      // fallback for units the Position field cannot separate. A road that
-      // faces the other way to the rest of its section overrides it, so long
-      // as the whole formation came off that one road.
+      // Which unit leads. The direction is the section's (posAsc, see the
+      // fleet profiles) unless the whole formation came off a road that
+      // faces the other way (roadPosAsc), and a formation that turned round
+      // in the platform prints the INVERSE of whichever of those applies.
+      // The diagram number only separates units the Position cannot.
       const road = e.origins.size === 1 ? [...e.origins][0] : null;
       const byRoad = road === null ? undefined
         : (prof.roadPosAsc || new Map()).get(road);
-      if (byRoad === undefined ? prof.posAsc.has(e.sec) : byRoad)
-        blocks.sort((x, y) => (x.pos - y.pos) || (x.diag > y.diag ? -1 : 1));
+      const asc = leavesAsc(e, road, blocks) || (byRoad === undefined ? prof.posAsc.has(e.sec) : byRoad);
+      /* A formation that turned round in the platform prints the other way
+         up from the section's or road's usual direction: the Position column
+         gave the order it left the berth in, and the sheet wants the order it
+         stands in as it leaves. Every unit has to agree it turned - they are
+         one train by then, so they always do, and a mixed answer means
+         something is odd enough to leave alone. */
+      const turned = blocks.length > 1 && blocks.every(x => x.turn === true);
+      // the diagram tiebreak mirrors the position order, and equal diagrams compare equal
+      const byDiag = (a, b) => a.diag < b.diag ? -1 : a.diag > b.diag ? 1 : 0;
+      /* Two units on one Position, where one of the numbers is out of date.
+         Genius starts a new section for a unit put away at a berth ('#') and
+         gives it a fresh Position as it leaves, while a unit standing beside
+         it unmarked keeps the Position its section began with, hours before.
+         RM308 and RM917 go into Victoria Grosvenor sidings together at 11 35
+         and come out together at 12 32: 308, marked, leaves on Position 1 of
+         a new section; 917 still carries the Position 1 it left Ramsgate
+         with at 08 18. One train of two has one Position 1, so the fresh
+         number stands and the old one takes the place left over - 917 is 2,
+         and Victoria, reading highest first, prints 917 then 308. The tie
+         used to fall to the diagram number, which means nothing. Settled
+         only when the fresh numbers agree among themselves and leave exactly
+         as many places as there are old ones; anything else is left as it
+         was and named for review. */
+      const effPos = new Map(blocks.map(x => [x, x.pos]));
+      let settled = null;
+      {
+        const ps = blocks.map(x => x.pos), n = blocks.length;
+        if (n > 1 && ps.every(p => p != null) && new Set(ps).size !== n) {
+          const freshHere = x => {
+            const m = meta.get(x.diag), st = m && m.stops[x.sa], from = posFrom.get(x);
+            const t = st ? (st.arr !== null ? st.arr : st.dep) : null;
+            return from != null && t !== null && sortkey(from) >= sortkey(t);
+          };
+          const fresh = blocks.filter(freshHere), old = blocks.filter(x => !freshHere(x));
+          const fp = fresh.map(x => x.pos);
+          if (fresh.length && old.length && new Set(fp).size === fp.length &&
+              fp.every(p => p >= 1 && p <= n)) {
+            const free = [];
+            for (let p = 1; p <= n; p++) if (fp.indexOf(p) < 0) free.push(p);
+            if (free.length === old.length) {
+              old.slice().sort((a, b) => (a.pos - b.pos) || byDiag(a, b))
+                .forEach((x, i) => effPos.set(x, free[i]));
+              settled = { fresh, old };
+            }
+          }
+        }
+      }
+      const pe = x => effPos.get(x);
+      if (turned ? !asc : asc)
+        blocks.sort((x, y) => (pe(x) - pe(y)) || byDiag(y, x));
       else
-        blocks.sort((x, y) => (y.pos - x.pos) || (x.diag < y.diag ? -1 : 1));
+        blocks.sort((x, y) => (pe(y) - pe(x)) || byDiag(x, y));
+      /* No Position for this working at all, only the morning's: work it out
+         from the order these units last left somewhere in (see orderFromBefore). */
+      const stale = fx.amOnly && prof.bucket === "main" && blocks.length > 1 &&
+        blocks.some(x => x.si > 0);
+      const workedOut = stale ? orderFromBefore(e, blocks) : null;
+      if (workedOut) blocks.sort((x, y) => workedOut.indexOf(x.diag) - workedOut.indexOf(y.diag));
+      if (stale) e.unsure = !workedOut;
+      /* Called at the platform but a side is not in the table: the order is
+         left exactly as it was, and said out loud rather than guessed. */
+      if (blocks.length > 1 && !workedOut && blocks.some(x => x.turn === null))
+        warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + ": " +
+          blocks.map(x => x.diag.slice(2)).join(", ") + " runs through the " +
+          "platform from a road this book does not have a side for, so the " +
+          "order is printed as the Position column gives it — check which " +
+          "way round it stands" });
+      // a unit re-entering its berth to attach to another unit's first
+      // departure is not listed again - the ATTACHMENT note covers it
+      // (the manual's 07 55 row: GT117 listed, GT116 attaching from the
+      // East Sidings shown as the note). It comes BEFORE the order lookup:
+      // the key has to name the units that print, or a pin written for a
+      // pair stops matching the moment a third unit attaches.
+      /* ...but only a unit that COME IN to the berth for this departure is
+         "attaching": GT117's diagram opens by arriving at the East Sidings
+         at 07 45 and leaving at 07 46, so it joins a train that is already
+         made up. A stint whose first stop has no arrival time is a diagram
+         that simply starts at that berth (RM308, standing in Ramsgate depot
+         beside RM041 since 10 24): two berthed units going out together, and
+         the book lists both. */
+      const cameIn = x => {
+        const m = meta.get(x.diag), st = m && m.stints[x.si];
+        return !!st && m.stops[st[0]].arr !== null;
+      };
+      if (blocks.length > 1 && blocks.some(x => x.si > 0) &&
+          blocks.some(x => x.si === 0 && cameIn(x))) {
+        e.blocks = blocks.filter(x => x.si === 0);
+        e.attachment = true;
+      } else e.blocks = blocks;
       // A formation the books say the reports get the wrong way round: the
       // order is taken verbatim (see ORDER_FIX). A formation that reads one
       // way in the morning and the other in the afternoon is named with its
       // time; one that holds all day is named without.
+      let pinned = false;
       {
-        const diags = blocks.map(x => x.diag.slice(2)).sort().join(",");
-        const fix = ORDER_FIX[e.sec + " " + fmtT(e.tmin, e.hc) + "|" + diags] ||
-                    ORDER_FIX[e.sec + "|" + diags] ||
-                    ORDER_FIX[diags];
-        if (fix) blocks.sort((x, y) =>
-          fix.indexOf(x.diag.slice(2)) - fix.indexOf(y.diag.slice(2)));
+        const diags = e.blocks.map(x => x.diag.slice(2)).sort().join(",");
+        /* the order the RULES gave, before any pin - recorded so the Unit
+           order tab (and any audit) can see what the tool would have printed
+           unaided, which is the measure of whether a pin still earns its keep */
+        const derived = e.blocks.map(x => x.diag.slice(2));
+        const kTimed = e.sec + " " + fmtT(e.tmin, e.hc) + "|" + diags;
+        const kSec = e.sec + "|" + diags;
+        const fix = fx.table[kTimed] || fx.table[kSec] || fx.table[diags];
+        let applied = fx.table[kTimed] ? kTimed
+                    : (fx.table[kSec] ? kSec : (fx.table[diags] ? diags : null));
+        if (fix) { pinned = true; e.blocks.sort((x, y) =>
+          fix.indexOf(x.diag.slice(2)) - fix.indexOf(y.diag.slice(2))); }
         /* A pin that silently stops matching is the worst failure this table
            has: someone wrote down the order for these very units, the working
            moved by a minute or changed headcode, and the sheet quietly went
            back to guessing with nothing to show for it. If any key was ever
            recorded for this formation and none of them fired here, say so. */
-        else if (blocks.length > 1 && ORDER_FIX_KEYS.has(diags))
+        else if (e.blocks.length > 1 && fx.keys.has(diags))
           warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
-            blocks.map(x => x.diag).join("+") + "): a unit order is recorded" +
-            " for this formation but not for here - it is set down as " +
-            [...ORDER_FIX_KEYS.get(diags)].join("; ") + ", so this one is" +
-            " ordered off the reports. Check it, and say if it should be" +
-            " pinned too" });
+            e.blocks.map(x => x.diag.slice(2)).join("+") + "): this formation " +
+            "has a corrected order recorded at " +
+            [...fx.keys.get(diags)].join(" and ") + ", but not here, so this " +
+            "one is ordered off the reports. Check it — it may need the same " +
+            "correction" });
+        /* The set is not the same, but a pin covers most of these units at
+           this location: the formation has gained or lost one and taken its
+           correction with it. Silent until now, and it is the failure that
+           put the Ramsgate orders back the wrong way round. */
+        else if (e.blocks.length > 1) {
+          const mine = new Set(e.blocks.map(x => x.diag.slice(2)));
+          /* A pin that names every unit standing here and one or two more:
+             the formation has run a unit SHORT, and the order somebody wrote
+             down for the full one still says which of these leads. Taking the
+             relative order off it is the thing an exact-set key cannot do,
+             and it is the failure this table has warned about in its own
+             comments since the day 043/044/910 ran as 043/044 - RM301 and
+             RM901 are the live case: the trio is pinned 301, 902, 901 at
+             Grove Park, 902 runs elsewhere, and the pair fell back to Grove
+             Park's lowest-Position-first rule and printed 901 first against
+             the book.
+
+             Only a SUPERSET. A formation that has gained a unit is not
+             covered by an order that never named it, and a pin that merely
+             overlaps says nothing about the ones it left out. */
+          const covers = (fx.near || []).filter(p =>
+            (!p.sec || p.sec === e.sec) && p.set.size > mine.size &&
+            [...mine].every(x => p.set.has(x)));
+          // a key naming this section beats a bare one, as the exact lookup does
+          covers.sort((a, b) => (a.sec ? 0 : 1) - (b.sec ? 0 : 1));
+          const seq = covers.length ? fx.table[covers[0].key] : null;
+          if (seq) {
+            pinned = true;
+            applied = covers[0].key;
+            e.blocks.sort((x, y) =>
+              seq.indexOf(x.diag.slice(2)) - seq.indexOf(y.diag.slice(2)));
+            warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) +
+              " (" + e.blocks.map(x => x.diag.slice(2)).join("+") + "): short " +
+              "of the formation an order was written down for (" +
+              [...covers[0].set].join(", ") + "), so the order of the ones " +
+              "that ARE here is taken from it rather than from the report." });
+          } else {
+            const near = (fx.near || []).filter(p =>
+              (!p.sec || p.sec === e.sec) &&
+              [...mine].filter(x => p.set.has(x)).length >= 2);
+            if (near.length) warn.push({ sec: e.sec, msg: e.sec + " " +
+              fmtT(e.tmin, e.hc) + " (" + [...mine].join("+") + "): a correction " +
+              "exists for " + [...near[0].set].join(", ") + " here, but this " +
+              "formation is different, so its order comes from the report. " +
+              "Check it against the real book." });
+          }
+        }
+        /* What the lookup consulted, recorded at the lookup itself so nothing
+           downstream has to re-derive a key and risk deriving a different
+           one. It goes AFTER the sort on purpose: the Unit order tab labels
+           this column "printed in this order", so it has to be the order
+           that printed - recorded before, it showed the reports' order and
+           never moved when a correction was applied to it.
+           buildDate runs once per fleet into this one list, so the record
+           also has to say which book it belongs to, or the mainline tab
+           offers to reverse metro formations. */
+        if (e.blocks.length > 1)
+          fx.coupled.push({ sec: e.sec, timeText: fmtT(e.tmin, e.hc),
+                            bucket: prof.bucket,
+                            lookupDiags: diags, keysTried: [kTimed, kSec, diags],
+                            applied, units: e.blocks.map(x => x.diag.slice(2)),
+                            derived,
+                            /* the physical evidence behind the order: which
+                               berth each unit came off, its Position for this
+                               working, and whether it turned in the platform */
+                            ev: e.blocks.map(x => {
+                              const m = meta.get(x.diag);
+                              const st = m && m.stints[x.si];
+                              return { diag: x.diag.slice(2), pos: x.pos,
+                                       road: st ? m.stops[st[0]].code : null,
+                                       turn: x.turn === undefined ? null : x.turn };
+                            }) });
       }
-      // Two units on the same Position started the day in different
-      // formations, so the reports cannot say which way round they go.
-      if (blocks.length > 1 &&
-          new Set(blocks.map(x => x.pos)).size !== blocks.length)
+      /* A real formation of n units carries Positions 1..n. Anything else and
+         the numbers came from different formations, so comparing them orders
+         the entry off nothing: two units on the same Position started the day
+         apart, and a set with a gap - 2 and 3 for a pair - is two morning
+         formations' numbers side by side. Both print a confident order that
+         is really a guess, so both are named instead.
+
+         This used to catch ties only, which is why DOVER PRIORY 15 18 (055 at
+         2, 056 at 3) printed the wrong way round on 24/08 with nothing said.
+         Measured across three real days: the sectioned 18/08 export trips it
+         once in 180 coupled entries - itself a tie - while the AM-only 24/08
+         export trips it 11 times in 179. It marks an export's damage rather
+         than inventing work. */
+      if (pinned) e.unsure = false;
+      if (e.blocks.length > 1 && e.unsure)
         warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
-          blocks.map(x => x.diag).join("+") + "): two units share a Position -" +
-          " the reports cannot say which way round they go, so check the order" });
-      // a unit re-entering its berth to attach to another unit's first
-      // departure is not listed again - the ATTACHMENT note covers it
-      // (the manual's 07 55 row: GT117 listed, GT116 attaching from the
-      // East Sidings shown as the note)
-      if (blocks.length > 1 && blocks.some(x => x.si === 0) &&
-          blocks.some(x => x.si > 0)) {
-        e.blocks = blocks.filter(x => x.si === 0);
-        e.attachment = true;
-      } else e.blocks = blocks;
+          e.blocks.map(x => x.diag.slice(2)).join("+") + "): the Summary has only " +
+          "the morning Positions, and these units have not been one train since, " +
+          "so which way round they go cannot be worked out — check the order " +
+          "against the real book" });
+      /* A pinned entry is not a guess: somebody read the order off the real
+         book and wrote it down, which is exactly what this note asks for. Nor
+         is one worked out from the morning's: the stale numbers were not used. */
+      if (e.blocks.length > 1 && !pinned && !workedOut && !e.unsure) {
+        const ps = e.blocks.map(x => effPos.has(x) ? effPos.get(x) : x.pos);
+        const seq = ps.every(p => p != null) &&
+          ps.slice().sort((a, b) => a - b).every((p, i) => p === i + 1);
+        /* a tie settled above is said, so the rule can be checked against the
+           real book until it has earned trust */
+        if (seq && settled && settled.old.every(x => e.blocks.indexOf(x) >= 0)) {
+          const nm = xs => xs.map(x => x.diag.slice(2)).join(" and ");
+          warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
+            e.blocks.map(x => x.diag.slice(2)).join("+") + "): the reports give " +
+            nm(settled.old) + " the Position " + (settled.old.length === 1 ? "its" : "their") +
+            " section started with at " + settled.old.map(x => fmtT(posFrom.get(x), null)).join(" and ") +
+            ", and " + nm(settled.fresh) + " a new one as " +
+            (settled.fresh.length === 1 ? "it leaves" : "they leave") + " here — so " +
+            settled.old.map(x => x.diag.slice(2) + " is taken as Position " + effPos.get(x)).join(", ") +
+            ". Check the order against the real book" });
+        }
+        if (!seq) {
+          const tie = new Set(ps).size !== ps.length;
+          warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
+            e.blocks.map(x => x.diag.slice(2)).join("+") + "): " + (tie
+              ? "the reports give these units the same place in the formation"
+              : "the reports place these units at " + ps.join(" and ") +
+                ", and a formation of " + ps.length + " is " +
+                ps.map((_, i) => i + 1).join(" and ")) +
+            ", so they cannot say which way round they go — check the order " +
+            "against the real book" });
+        }
+      }
       // SPLITS is about the units parting company, and the books take that
       // from the whole day rather than from where this stint happens to end:
       // GT107/GT108 run as one train from Ashford at 06 40 to the same berth
@@ -491,22 +1240,61 @@ const GENIUS = (() => {
       // flags the 06 40. "PM" says the parting is still to come this
       // evening, so an entry that is itself in the afternoon just says
       // SPLITS.
+      /* "PM" is not a time of day, it is a place in the diagram: the units
+         go into a depot after the berth they leave here, and the parting
+         comes after that - the second half of the diagram. A formation that
+         parts before it berths again parts on this working, and says plain
+         SPLITS however late in the day that happens. */
       {
-        const t = partsAt(e.blocks.map(x => x.diag));
+        const t = partsAt(e.blocks.map(x => x.diag),
+                          e.blocks.map(x => x.exitIdx));
         const parting = t !== null && sortkey(t) > sortkey(e.tmin);
-        e.splits_pm = parting && sortkey(t) >= PM_BREAK &&
-                      sortkey(e.tmin) < AM_CUTOFF;
+        let berthT = null;
+        for (const u of e.units) {
+          const m = meta.get(u.diag);
+          const s = m.stops[m.stints[u.si][1]];
+          const v = s.arr !== null ? s.arr : s.dep;
+          // the first of them to be put away is when the formation is berthed
+          if (v !== null && (berthT === null || sortkey(v) < sortkey(berthT)))
+            berthT = v;
+        }
+        e.splits_pm = parting && berthT !== null &&
+                      sortkey(t) > sortkey(berthT);
         e.splits = parting && !e.splits_pm;
       }
+      ordered.push(e);
       e.attachment = e.attachment || e.origins.size > 1;
       if (!e.attachment) {
         const inUnits = new Set(e.units.map(u => u.diag));
-        const ex = meta.get(e.units[0].diag).stops[e.units[0].exitIdx];
+        /* An attachment is another unit JOINING this train, and the join is
+           a headcode: the two need not leave the berth on the same working
+           - one can run empty off the siding into the platform and become
+           part of 2FXX there - but from the moment they are one train they
+           carry one headcode.
+
+           So the comparison runs from the berth to the last call in this
+           section, not just the berth. Where those are the same stop this is
+           the old test; where they differ - the metro book's first-move
+           timing, mostly - it lets the join happen at the platform, which is
+           the case the note is for. It stops at the section boundary on
+           purpose: a unit that attaches further down the line belongs to
+           that place's sheet (Tonbridge 06+07 joins at Tunbridge Wells).
+
+           Same place and same minute alone is not enough: two unrelated
+           trains leave a junction in the same minute all morning. */
+        const u0 = e.units[0], m0 = meta.get(u0.diag);
+        const run = m0.stops.slice(u0.exitIdx, u0.leaveIdx + 1)
+          /* A stop the unit only passes through carries no departure and no
+             headcode, and two nulls match two nulls - which would make every
+             diagram that so much as calls there an attachment. */
+          .filter(s => s.dep !== null && s.hcOut);
         outer:
         for (const [od, om] of meta) {
           if (inUnits.has(od)) continue;
           for (const s of om.stops)
-            if (s.code === ex.code && s.dep === ex.dep) { e.attachment = true; break outer; }
+            for (const mine of run)
+              if (s.code === mine.code && s.dep === mine.dep &&
+                  s.hcOut === mine.hcOut) { e.attachment = true; break outer; }
         }
       }
       for (const x of blocks) x.end = "";
@@ -515,17 +1303,38 @@ const GENIUS = (() => {
         // the Train Roads point one way: the Ashford end always leads
         e.blocks[0].end = mk.fke;
         e.blocks[e.blocks.length - 1].end = mk.cbe;
-      } else if (mk && blocks.length > 1) {
+        /* e.blocks, not blocks: the attaching-unit filter above can drop a
+           unit from what prints, and the markers name the physical ends of
+           the formation that IS printed. Written against the unfiltered list
+           they could land on a row that never appears - leaving the printed
+           row with the other end, or a marker on a single unit, which the
+           rules say means nothing. The Folkestone East branch above always
+           had this right. */
+      } else if (mk && e.blocks.length > 1) {
         const dest = destCode(locName(e.destStop), warn, e.sec);
         let lead = null, rear = null;
-        if (mk.fkeLeads.has(dest)) { lead = mk.fke; rear = mk.cbe; }
+        // A destination reached two ways settles it on the route first: the
+        // headcode says which, and the plain destination sets cannot.
+        const rr = routeRule(e.sec, dest, e.hc);
+        if (rr && rr.lead) {
+          lead = mk[rr.lead]; rear = mk[rr.lead === "fke" ? "cbe" : "fke"];
+        } else if (mk.fkeLeads.has(dest)) { lead = mk.fke; rear = mk.cbe; }
         else if (mk.cbeLeads.has(dest) || e.route.includes(mk.cbeVia)) {
           lead = mk.cbe; rear = mk.fke;
-        } else warn.push({ sec: e.sec, msg: e.sec + " " + e.tmin + " to " + dest +
-                         " - no rule for which end leads" });
-        if (lead) { blocks[0].end = lead; blocks[blocks.length - 1].end = rear; }
+        } else warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) +
+                         " to " + dest + " — no rule for which end leads" });
+        if (lead) {
+          e.blocks[0].end = lead;
+          e.blocks[e.blocks.length - 1].end = rear;
+        }
       }
-      e.dest = destCode(locName(e.destStop), warn, e.sec + " " + e.tmin);
+      e.dest = destCode(locName(e.destStop), warn, e.sec + " " + fmtT(e.tmin, e.hc));
+      /* Two routes to one place: say which. Only set when a rule matches, so
+         every other entry keeps the exact shape the golden test pins. */
+      {
+        const rr = routeRule(e.sec, e.dest, e.hc);
+        if (rr && rr.via) e.via = rr.via;
+      }
       // Grove Park's empty moves via New Cross code to where the ECS chain
       // ends, not New Cross itself (hand rule set)
       if (e.sec === "GROVE PARK" && e.dest === "NWX" && e.hc && e.hc[0] === "5") {
@@ -545,16 +1354,42 @@ const GENIUS = (() => {
                    !blocks.some(x => x.paxAfter) &&
                    (isStabling(dl) || secOf(dl, false) === e.sec) &&
                    sameArea(areaOf(dl), e.sec);
+      /* …and the going-home pause. A unit that stands somewhere for the last
+         time in the day and then runs empty to a depot has been berthed there
+         only if it was actually put away: Genius marks that with "#" in the
+         activity column. Without one the stand is a wait on the way home -
+         SG810 sits in the Dartford Down Siding from 22:53 and runs on to
+         Slade Green at 23:30, which is the Slade Green book's business and
+         not a Dartford berthing at all. Only applies where the report
+         carries the column, so a format that drops it changes nothing. */
+      if (!e.suppress && anyShunt && !prof.ecsOnlyOk.has(e.sec) &&
+          !!e.hc && e.hc[0] === "5" && !blocks.some(x => x.paxAfter) &&
+          isStabling(dl) && blocks.every(x => !x.shunted)) {
+        e.suppress = true;
+        e.pause = true;
+      }
+      // …and a shunt that never leaves the Grove Park depot fence is not a
+      // move the sheets carry at all, whatever headcode it runs under.
+      if (!e.suppress && GP_DEPOT.has(dl.code) &&
+          [...e.originCodes].every(c => GP_DEPOT.has(c))) {
+        e.suppress = true;
+        e.gpShunt = true;
+      }
     }
     // Folkestone East Train Roads is unmanned: note on each 12-car which
     // service arrival forms it. The roads work last-in-first-out, so
     // tonight's latest 12-car arrival forms tomorrow's earliest departure.
     {
+      /* Keyed and ordered on the rolled clock (sortkey), not the wall clock:
+         an arrival after midnight is the LATEST of the night, and on the
+         wall clock it sorted earliest and swapped the pairing round. */
       const arrs = new Map();
       for (const [, m] of meta) {
         const last = m.stops[m.stops.length - 1];
-        if (last.code === "FLKSETR" && last.arr !== null)
-          arrs.set(last.arr % 1440, (arrs.get(last.arr % 1440) || 0) + 1);
+        if (last.code === "FLKSETR" && last.arr !== null) {
+          const k = sortkey(last.arr);
+          arrs.set(k, (arrs.get(k) || 0) + 1);
+        }
       }
       const bigArr = [...arrs.entries()].filter(([, n]) => n >= 3)
         .map(([t]) => t).sort((x, y) => y - x);
@@ -563,14 +1398,14 @@ const GENIUS = (() => {
         .sort((x, y) => sortkey(x.tmin) - sortkey(y.tmin));
       fkeBig.forEach((e, ix) => {
         if (ix >= bigArr.length) return;
-        const t = bigArr[ix];
+        const t = bigArr[ix] % 1440;
         const ex = "EX " + String(Math.floor(t / 60)).padStart(2, "0") + "+" +
                    String(t % 60).padStart(2, "0") + " ARR";
         for (let bi = 1; bi < e.blocks.length - 1; bi++)
           if (!e.blocks[bi].end) e.blocks[bi].end = ex;
         warn.push({ sec: "FOLKESTONE EAST",
                   msg: "FOLKESTONE EAST " + fmtT(e.tmin, e.hc) + ": " + ex +
-                  " is taken from tonight's Train Roads arrivals - double" +
+                  " is taken from tonight's Train Roads arrivals — double" +
                   " check the ACWN and change it if the times differ" });
       });
     }
@@ -578,19 +1413,78 @@ const GENIUS = (() => {
     const live = new Set();
     for (const e of entries.values()) if (!e.suppress)
       for (const x of e.blocks) live.add(x.diag + "|" + x.si);
+    /* ...or at a berth the unit really is put away on, whose only move is
+       left off as a shunt inside the Grove Park depot fence. RM021/022 leave
+       Faversham at 06 13 and go into Grove Park CSD at 10 22; the 14 10
+       across to the Up sidings never leaves the depot, so it does not print,
+       and D was blanked with it - where the depot's sheet says GP, because
+       that is where the unit is put away. */
+    const putAway = new Set(live);
+    for (const e of entries.values()) if (e.gpShunt)
+      for (const x of e.blocks) putAway.add(x.diag + "|" + x.si);
+    /* MG runs to wherever the unit next berths ON THE SHEET, which is not
+       always the end of its own stint. GT116 leaves Ashford at 05+31, is
+       back on the East sidings at 06 59 and goes out again at 07 46 - but
+       that departure prints as GT117's row, with GT116 named in the
+       attachment note, so the 39 miles of the first stint were all the book
+       ever showed of a 455-mile day. Where a later stint has no row of its
+       own the miles it runs belong to the last row that DOES print, and a
+       diagram's printed figures then still add up to its day.
+       Two stints that BOTH print are unaffected: a unit stands still between
+       them, so the running total at the end of one is the running total at
+       the start of the next, and the sum is the stint span as before. */
+    for (const e of entries.values()) {
+      if (e.suppress) continue;
+      for (const x of e.blocks) {
+        const m = meta.get(x.diag);
+        if (!m || x.mg === undefined) continue;
+        const mlAt = si => {
+          const st = m.stints[si];
+          return st && m.stops[st[0]] ? m.stops[st[0]].ml : undefined;
+        };
+        const from = mlAt(x.si);
+        if (from === undefined) continue;
+        let to;
+        for (let k = x.si + 1; k < m.stints.length && to === undefined; k++)
+          if (live.has(x.diag + "|" + k)) to = mlAt(k);
+        // nothing later of this diagram prints: the rest of the day is this
+        // row's, because there is no other row for it to land on
+        if (to === undefined) to = m.miles;
+        if (typeof to === "number" && isFinite(to) && to >= from)
+          x.mg = Math.round(to - from);
+      }
+    }
     for (const e of entries.values()) {
       for (const x of e.blocks)
-        if (x.D && x.later && !live.has(x.diag + "|" + (x.si + 1))) x.D = "";
+        if (x.D && x.later && !putAway.has(x.diag + "|" + (x.si + 1))) x.D = "";
       if (e.suppress)
         warn.push({ sec: e.sec,
-                  msg: "suppressed: " + e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
-                  e.blocks.map(x => x.diag).join("+") + ") - empty move to a berth" });
+                  msg: "Left off — " + e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
+                  e.blocks.map(x => x.diag.slice(2)).join("+") + "): " +
+                  (e.gpShunt ? "shunt inside the Grove Park depot"
+                   : e.pause ? "stood here on the way to the depot, never" +
+                               " shunted, so it is not a berthing here"
+                   : "empty move to a berth") });
     }
     // writer-shaped sections
     const secs = new Map();
     const sorted = [...entries.values()].filter(e => !e.suppress)
       .sort((x, y) => x.sec === y.sec ? sortkey(x.tmin) - sortkey(y.tmin)
                                       : (x.sec < y.sec ? -1 : 1));
+    /* Victoria's note is the ECS headcode off the sidings, because that is
+       what the shunter and the platform staff are watching for. But one
+       empty in can form TWO services out of the platform, and then that
+       headcode names both rows and identifies neither - so where a feed is
+       shared, each row shows its own departure instead. */
+    const sharedFeed = new Set();
+    {
+      const seen = new Map();
+      for (const e of sorted) {
+        if (e.sec !== "VICTORIA" || !e.hc0) continue;
+        seen.set(e.hc0, (seen.get(e.hc0) || 0) + 1);
+      }
+      for (const [hc, n] of seen) if (n > 1) sharedFeed.add(hc);
+    }
     for (const e of sorted) {
       const kind = e.hc && /^[12]/.test(e.hc) ? "pax" : "ecs";
       const entry = {
@@ -598,13 +1492,31 @@ const GENIUS = (() => {
         days: new Set([dayKey(date)].filter(Boolean)),
         // Victoria's notes column shows the ECS headcode off the sidings,
         // while the time stays from the platform
-        headcode: (e.sec === "VICTORIA" ? (e.hc0 || e.hc) : e.hc) || null,
+        headcode: (e.sec === "VICTORIA"
+          ? (prof.firstDepAll ? (e.hcWork || e.hc)
+             : (e.hc0 && !sharedFeed.has(e.hc0) ? e.hc0 : e.hc))
+          : e.hc) || null,
         // first-stint departures are the overnight-berthed block: the
         // writer uses this to give Grove Park its two tables
         overnight: e.blocks.every(x => x.si === 0),
         extra_notes: [], review: [],
-        units: e.blocks.map(x => ({ cls: x.cls, am: x.D, pm: x.E,
-                                    diag: x.diag.slice(2), end: x.end })),
+        units: e.blocks.map(x => {
+          const u = { cls: x.cls, am: x.D, pm: x.E,
+                      diag: x.diag.slice(2), end: x.end,
+                      /* the Metro sheet's own columns: it prints the diagram
+                         with its two-letter code, the Position as a column of
+                         its own, where the unit goes in next (ENDS) and how
+                         far it runs. The berthing books use none of them. */
+                      code: x.diag.slice(0, 2), pos: x.pos,
+                      ends: x.endsRow || "", miles: x.miles };
+          if (x.mg != null) u.mg = x.mg;
+          if (x.hl != null) u.hl = x.hl;
+          if (x.sa != null) { u.sa = x.sa; u.sb = x.sb; }
+          // only where the export named the allocated unit, so every other
+          // entry keeps the exact shape the golden test pins
+          if (x.unit) u.unit = x.unit;
+          return u;
+        }),
         attachment: e.attachment ? {} : null,
         flag: e.splits ? "SPLITS" : (e.splits_pm ? "SPLITS PM" : ""),
         pub: { sheet: [...e.origins][0] || e.sec, row: 0, pl: null,
@@ -625,60 +1537,45 @@ const GENIUS = (() => {
 
   /* Shared tail of both weekday paths: per-date, per-fleet rulebook runs
      over parsed summary rows + detail itineraries, whatever their source. */
-  function assemble(sumRows, byDate, extraNotes) {
-    /* Sectional Appendix checks. Each one is decidable from what the reports
-       carry - car count, class, berthing road, destination, and whether the
-       move is passenger or empty - and each was counted against the real
-       12/08 and 10/08 books before it went in: all seven are silent on both,
-       which is what a guard should look like. See the SA_ tables in data.js
-       for the source line behind every message. */
-    function appendixChecks(secs, warn) {
-      if (!secs) return;
-      const classOf = u => (SA_CLASS_RE.exec(u.cls || "") || [])[1] || "";
-      const carsOf = u => parseInt(u.cls, 10) || 0;
-      for (const [sec, list] of secs) {
-        for (const e of list) {
-          const at = sec + " " + fmtT(e.time, e.headcode) + ": ";
-          const road = (e.pub && e.pub.sheet) || sec;
-          const cars = e.units.reduce((n, u) => n + carsOf(u), 0);
-          const all465 = e.units.length > 0 &&
-            e.units.every(u => classOf(u) === "465");
-          /* Name the source. Everything else in the Review tab is the tool
-             saying it cannot tell from the reports; these say a published
-             document forbids it. The reader should be able to tell those
-             apart at a glance and go and look this one up. */
-          const say = m => warn.push({ sec, msg: at + "Sectional Appendix - " + m });
-
-          const bc = SA_BERTH_CLASS[road];
-          if (bc) for (const u of e.units) {
-            const c = classOf(u);
-            if ((bc.allow && c && !bc.allow.includes(c)) ||
-                (bc.deny && bc.deny.includes(c))) { say(bc.msg); break; }
-          }
-          if (cars === 12 && e.units.some(u => classOf(u) === "465") &&
-              !(e.units.length === 3 && all465 && e.units.every(u => carsOf(u) === 4)))
-            say("a 12-car Networker must be three 4-car 465s with no 466 in" +
-                " the formation - this one is " +
-                e.units.map(u => u.cls).join(" + "));
-          if (cars === 12 && all465) {
-            const sd = SA_NO_12CAR[road];
-            if (sd) say(sd.msg);
-            const dd = SA_NO_12CAR_DEST[e.dest] ||
-                       (sec === "VICTORIA" ? SA_NO_12CAR_DEST.VIC : null);
-            if (dd) say("12-car Networker operation is not permitted " + dd.msg);
-          }
-          if (e.time_kind === "pax" && e.units.length === 1 &&
-              carsOf(e.units[0]) === 2 && SA_LONE_2CAR_DEST[e.dest])
-            say(SA_LONE_2CAR_DEST[e.dest].msg);
-          for (const u of e.units) {
-            const c = classOf(u);
-            const nc = SA_NO_CLEARANCE[c + "|" + e.dest] ||
-                       SA_NO_CLEARANCE[c + "|" + sec];
-            if (nc) { say(nc.msg); break; }
-          }
-        }
-      }
+  /* Every date's 395 diagrams: their stops and their Summary rows. */
+  function hsDaysOf(sumRows, byDate) {
+    const hsDays = {};
+    const hsFleets = PROFILES_G[2].fleets;
+    for (const date of [...new Set(sumRows.map(r => r.date))].filter(Boolean)) {
+      const det = byDate.get(date);
+      if (!det) continue;
+      const rows = sumRows.filter(r => r.date === date && r.fleet in hsFleets);
+      if (!rows.length) continue;
+      const want = new Set(rows.map(r => r.diag));
+      const stops = new Map();
+      for (const [diag, raw] of det) if (want.has(diag) && raw.length) stops.set(diag, stopsOf(raw));
+      hsDays[date] = { date, stops, rows };
     }
+    return hsDays;
+  }
+
+  function assemble(sumRows, byDate, extraNotes, opts) {
+    /* The table this build runs with: the shipped one unless the page has
+       local edits overlaid. Computed once so every book sees the same rules
+       and the pane can show exactly what was used. */
+    const edits = (opts && opts.orderFix) || {};
+    const hasEdits = Object.keys(edits).length > 0;
+    /* The shipped corrections belong to the timetable they were written for,
+       so a date after it runs without them; this computer's own edits always
+       count. One table per date, because a week can straddle the change. */
+    const inForce = date => {
+      const m = /^(\d\d)\/(\d\d)\/(\d\d)$/.exec(String(date || ""));
+      return m && "20" + m[3] + "-" + m[2] + "-" + m[1] > ORDER_FIX_UNTIL ? {} : ORDER_FIX;
+    };
+    const tableFor = date => hasEdits
+      ? SHEETS_RULES.mergeOrderFix(inForce(date), edits) : inForce(date);
+    const lastDate = [...byDate.keys()].filter(Boolean)
+      .sort((a, b) => a.slice(6) + a.slice(3, 5) + a.slice(0, 2) < b.slice(6) + b.slice(3, 5) + b.slice(0, 2) ? -1 : 1).pop();
+    const shipped = inForce(lastDate), fixTable = tableFor(lastDate);
+    const fx = { coupled: [], amOnly: !!(opts && opts.amOnly),
+                 platformStands: !!(opts && opts.platformStands) };
+    const useTable = t => { fx.table = t; fx.keys = orderFixKeys(t); fx.near = orderFixNear(t); };
+    useTable(fixTable);
     const review = [];
     // per-book lists: the combined `review` keeps the legacy order, these
     // carry each fleet's own items (date-level notices go to every book)
@@ -689,23 +1586,94 @@ const GENIUS = (() => {
       reviews.main.push(tagged); reviews.metro.push(tagged); reviews.hs.push(tagged);
     };
     for (const m of (extraNotes || [])) noteAll(m);
-    const secsByDay = {}, metroSecs = {}, hsSecs = {}, labels = {};
+    /* A local rule edit changes what the books say, so it has to be as loud
+       as anything else on the list: the books were not built with the tool
+       as issued, and a correction that only ever lives on one machine is a
+       correction nobody else gets. */
+    if (hasEdits) {
+      const n = Object.keys(edits).length;
+      noteAll(n === 1
+        ? "1 order correction made on this computer was used for these books." +
+          " It is listed on the Unit order tab — tell us what it says so it" +
+          " can be built in for everyone."
+        : n + " order corrections made on this computer were used for these" +
+          " books. They are listed on the Unit order tab — tell us what it" +
+          " says so they can be built in for everyone.");
+    }
+    const secsByDay = {}, metroSecs = {}, hsSecs = {}, labels = {}, built = {};
+    const stock = {};
+    const dayDate = {};      // the full dd/mm/yy behind each label
     const dates = [...new Set(sumRows.map(r => r.date))].filter(Boolean);
+    /* The Class 395 allocations sheet reads more of the day than a berthing
+       book does: where each part of a diagram ends and on what, which unit
+       leads a 12-car, what arrives at each depot at night. So the raw stops
+       and Summary rows of every 395 diagram ride out beside the books, keyed
+       by DATE - a weekend's included, since Monday's tab lists Sunday
+       night's arrivals and nothing else carries them. */
+    const hsDays = hsDaysOf(sumRows, byDate);
     for (const date of dates) {
       const dk = dayKey(date);
-      if (!dk) { noteAll(date + ": falls on a weekend - use the weekend prints panel"); continue; }
+      if (!dk) { noteAll(date + ": falls on a weekend — use the weekend prints panel"); continue; }
       const det = byDate.get(date);
       if (!det) { noteAll(date + ": summary given but no detail report for this date"); continue; }
+      /* A book has one column per weekday, so a second date on the same day
+         name has nowhere to go - it used to overwrite the first silently,
+         warnings and all. */
+      if (labels[dk]) {
+        noteAll(date + " is NOT in these books — it falls on the same " +
+          DAY_NAME[dk] + " column as " + built[dk] + ", which is what was" +
+          " built; build one week at a time");
+        continue;
+      }
+      built[dk] = date;
       const rows = sumRows.filter(r => r.date === date);
+      /* A diagram in one report and not the other is left out silently, and
+         a formation it belonged to prints one unit short. */
+      const haveSum = new Set(rows.map(r => r.diag));
+      for (const diag of det.keys())
+        if (!haveSum.has(diag))
+          noteAll(date + " " + diag + ": a detail itinerary with no summary" +
+            " row — the diagram is left out, check the Summary export");
+      /* A fleet none of the three books knows is dropped by all three, and
+         each drop is a bare `continue` - so the diagram left every book at
+         once without a word, which is the same silent shape as a depot
+         missing from a list. The three tables together are the whole
+         vocabulary, so anything outside them is said here, once. */
+      {
+        const known = new Set();
+        for (const p of PROFILES_G) for (const f of Object.keys(p.fleets)) known.add(f);
+        const strays = new Map();
+        for (const r of rows) {
+          if (!r.fleet || known.has(r.fleet)) continue;
+          if (!strays.has(r.fleet)) strays.set(r.fleet, new Set());
+          strays.get(r.fleet).add(r.diag);
+        }
+        for (const [fleet, diags] of strays)
+          noteAll(date + " " + [...diags].sort().join(", ") + ": fleet " +
+            fleet + " is in no book — the diagram is left out of all of " +
+            "them. Check the fleet code in the Summary export");
+      }
+      /* Does this date's report carry the shunt column at all? A PDF that
+         lost it, or an Integrale export that never had it, would otherwise
+         read as "no stand anywhere was shunted" and take the going-home
+         exception everywhere. One answer for the date, over every diagram:
+         a fleet whose own diagrams happen to have no "#" on them is still
+         reading a report that has the column. */
+      let anyShunt = false;
+      for (const raw of det.values())
+        if (raw.some(s => s.act === "#")) { anyShunt = true; break; }
       const warnMain = [], warnMetro = [], warnHs = [];
-      secsByDay[dk] = buildDate(date, rows, det, PROFILES_G[0], warnMain);
-      metroSecs[dk] = buildDate(date, rows, det, PROFILES_G[1], warnMetro);
-      hsSecs[dk] = buildDate(date, rows, det, PROFILES_G[2], warnHs);
+      useTable(tableFor(date));
+      const stockDay = new Map();
+      secsByDay[dk] = buildDate(date, rows, det, PROFILES_G[0], warnMain, fx,
+                                anyShunt, stockDay);
+      stock[dk] = stockDay;
+      metroSecs[dk] = buildDate(date, rows, det, PROFILES_G[1], warnMetro, fx,
+                                anyShunt);
+      hsSecs[dk] = buildDate(date, rows, det, PROFILES_G[2], warnHs, fx,
+                             anyShunt);
       labels[dk] = DAY_NAME[dk] + " " + date.slice(0, 5);
-      for (const [secs, warn] of [[secsByDay[dk], warnMain],
-                                  [metroSecs[dk], warnMetro],
-                                  [hsSecs[dk], warnHs]])
-        appendixChecks(secs, warn);
+      dayDate[dk] = date;
       for (const [warn, bag] of [[warnMain, reviews.main],
                                  [warnMetro, reviews.metro],
                                  [warnHs, reviews.hs]]) {
@@ -715,14 +1683,70 @@ const GENIUS = (() => {
         }
       }
     }
-    if (!Object.keys(secsByDay).length) throw new Error("No weekday dates found in the reports.");
-    return { secsByDay, metroSecs, hsSecs, labels, review, reviews,
+    /* Saturday and Sunday reports land here rather than on the weekend
+       panel often enough that the message has to say where to take them -
+       the notes above name the date, but nothing is built, so only this is
+       seen. */
+    if (!Object.keys(secsByDay).length) {
+      const wknd = dates.filter(d => d && !dayKey(d));
+      /* Two reports for two different dates: each half is fine on its own
+         and the notes above have already said "no detail report for this
+         date", but nothing is built, so the error is the only thing seen -
+         and "no weekday dates found" sends somebody checking the calendar
+         when what they need is the other report run again. */
+      const weekday = dates.filter(d => d && dayKey(d));
+      const detDates = [...byDate.keys()].filter(Boolean);
+      if (weekday.some(d => !byDate.has(d)) && detDates.length)
+        throw new Error("The two reports are for different dates — the" +
+          " Diagram Summary is for " + weekday.join(", ") + " and the" +
+          " Diagram Detail for " + detDates.join(", ") + ". Both must be" +
+          " for the same date: run the one that is wrong again and drop" +
+          " the pair.");
+      throw new Error(wknd.length
+        ? "No weekday dates found in the reports — " + wknd.join(", ") +
+          (wknd.length === 1 ? " falls" : " fall") + " on a weekend. Saturday" +
+          " and Sunday sheets are built from the diagram prints, on the" +
+          " weekend panel below; these reports do not build them."
+        : "No weekday dates found in the reports.");
+    }
+    /* Every edit that reached nothing is a pin quietly doing nothing - the
+       same silent miss the table itself has, so say it here too. */
+    for (const k of Object.keys(edits)) {
+      // tried by name, or applied through a superset order that covers the formation
+      if (fx.coupled.some(c => c.keysTried.indexOf(k) >= 0 || c.applied === k)) continue;
+      noteAll("The order correction " + k + " made on this computer matched" +
+              " nothing in these reports — the working may have moved;" +
+              " re-pin it or clear it");
+    }
+    return { secsByDay, metroSecs, hsSecs, labels, dates: dayDate, review, reviews,
+             stock, hsDays,
+             /* what this build actually ran with, for the Rules tab to
+                render - never a second copy of the tables read separately */
+             rules: { orderFix: fixTable, edits, coupled: fx.coupled,
+                      shipped },
+             // the Summary had no diagram sections, so the page can say so
+             amOnly: fx.amOnly,
              tag: Object.values(labels).join("_").replace(/[ /]/g, "-") };
   }
 
-  /* Genius input: the report PDFs (bytes), the CSV exports (strings), or one
-     of each - they carry the same two reports and merge into the same pair. */
-  async function build(inputs) {
+  /* Genius input -> the books ({secsByDay, metroSecs, hsSecs, labels,
+     review, reviews, rules, stock, tag}). Each input is a report PDF (a
+     Uint8Array or ArrayBuffer), that PDF's text already extracted with
+     pdfText ({pdfText: string} - so a page need not extract it twice), or a
+     CSV export (a string); which report each one is comes off its contents,
+     and both reports must be present. opts: {orderFix, platformStands}. */
+  /* The two reports read and nothing built: the Summary's rows and the
+     Detail's itineraries, for any date including a weekend one. The
+     berth-request road works from this when its own pair is dropped, so a
+     Saturday's plan can be read against a Saturday's reports without the
+     weekday books, which do not exist for a Saturday. */
+  async function read(inputs) {
+    const { sumRows, byDate } = await ingest(inputs, [], true);
+    const dates = [...new Set(sumRows.map(r => r.date))].filter(Boolean);
+    return { summary: sumRows, detail: byDate, dates,
+             labels: Object.fromEntries(dates.map(d => [d, d])) };
+  }
+  async function ingest(inputs, notes, lenient) {
     let sumRows = [];
     const byDate = new Map();
     const mergeDetail = m1 => {
@@ -738,13 +1762,83 @@ const GENIUS = (() => {
         else if (kind === "det") mergeDetail(parseDetailCsvG(inp));
         continue;
       }
-      const txt = pdfText(inp instanceof Uint8Array ? inp : new Uint8Array(inp));
-      if (/DIAGRAM SUMMARY REPORT/i.test(txt)) sumRows = sumRows.concat(parseSummary(txt));
+      const txt = inp && typeof inp.pdfText === "string" ? inp.pdfText
+        : pdfText(inp instanceof Uint8Array ? inp : new Uint8Array(inp));
+      if (/DIAGRAM SUMMARY REPORT/i.test(txt)) sumRows = sumRows.concat(parseSummary(txt, notes));
       if (/Diagram Detail Report/i.test(txt)) mergeDetail(parseDetail(txt));
     }
-    if (!sumRows.length) throw new Error("No Diagram Summary rows found - drop the Genius Diagram Summary report as well.");
-    if (!byDate.size) throw new Error("No Diagram Detail itineraries found - drop the Genius Diagram Detail report as well.");
-    return assemble(sumRows, byDate);
+    // a READ may stand on either report alone: the Summary says where every
+    // unit ends, the Detail with an Allocation Summary does the same
+    if (!sumRows.length && !lenient) throw new Error("No Diagram Summary rows found — drop the Genius Diagram Summary report as well.");
+    if (!byDate.size && !lenient) throw new Error("No Diagram Detail itineraries found — drop the Genius Diagram Detail report as well.");
+    if (!sumRows.length && !byDate.size) throw new Error("Neither a Diagram Summary nor a Diagram Detail was found in what was dropped.");
+    return { sumRows, byDate };
+  }
+  /* Only the 395 days, for the weekend panel: its sheet is built from the
+     prints, but last night's arrivals come from the day before's Summary and
+     Detail - a Friday's for a Saturday, a Saturday's for a Sunday. No book is
+     built, so a weekend pair is not turned away the way build() turns it. */
+  async function hsDaysFrom(inputs) {
+    const { sumRows, byDate } = await ingest(inputs, []);
+    return hsDaysOf(sumRows, byDate);
+  }
+
+  async function build(inputs, opts) {
+    const notes = [];
+    const { sumRows, byDate } = await ingest(inputs, notes);
+    const amNote = startOfDayOnly(sumRows, byDate);
+    const out = assemble(sumRows, byDate, notes.concat(amNote || []),
+                         Object.assign({}, opts, { amOnly: !!amNote }));
+    /* What was read, handed on as read: the Summary's rows (unit, diagram,
+       where it starts and ends) and the Detail's itineraries by date. The
+       berth-request road works from these rather than from the books, so
+       it asks the same reports the books were built from and never a
+       second copy. */
+    out.summary = sumRows;
+    out.detail = byDate;
+    return out;
+  }
+
+  /* Which way round a formation reads comes from the Position, and the
+     Position only means anything if the Summary gives one PER WORKING. With
+     File › Session Settings › "Show diagram sections on the diagram summary
+     report" unticked the report collapses each diagram to one line carrying
+     the start-of-day Position, and every afternoon formation is then ordered
+     on where its units stood that morning - four of the six checkable Grove
+     Park PM formations wrong on 17/08. The Detail carries no Position either,
+     but it does say where each train turns round, so a mainline formation
+     that has been one train since the morning is worked out from there
+     (orderFromBefore). One that has not cannot be, so it is still said: on
+     the Review tab, and in the message above the books.
+
+     The check is the two reports against each other, not a row count (a
+     short day would fail that): the Detail lists every working, so if it
+     shows diagrams working several times over while the Summary gives each
+     of them one line, the Summary is the start-of-day one. The message names
+     the setting, because "run the export again" is no use to somebody who
+     does not know which option it was. */
+  function startOfDayOnly(sumRows, byDate) {
+    const seen = new Map();
+    for (const r of sumRows)
+      seen.set(r.diag + "\u0000" + r.date, (seen.get(r.diag + "\u0000" + r.date) || 0) + 1);
+    for (const n of seen.values()) if (n > 1) return undefined;
+    // how many diagrams the Detail shows doing more than one working
+    let busy = 0;
+    for (const [date, m] of byDate)
+      for (const [diag, stops] of m) {
+        if (!seen.has(diag + "\u0000" + date)) continue;
+        const hcs = new Set();
+        for (const st of stops) if (st.dep !== null && st.hc) hcs.add(st.hc);
+        if (hcs.size > 1) busy++;
+      }
+    if (busy < 5 || busy * 3 < seen.size) return undefined;
+    return ["This Diagram Summary was exported without \u201cShow diagram " +
+      "sections\u201d ticked, so it carries only the morning unit positions. " +
+      "Mainline afternoon formations were worked out from the morning ones; " +
+      "any that could not be are named under Order to check and may print the " +
+      "wrong way round. In Genius: File \u203a Session Settings, tick it, and " +
+      "run the Summary again \u2014 or put those right with Reverse on the Unit " +
+      "order tab."];
   }
 
 
@@ -755,30 +1849,43 @@ const GENIUS = (() => {
   // headcode), plus activity marker rows (ATTACH/DETACH/STABLD). The
   // adapter translates both into the shapes assemble() already consumes,
   // so either source produces the same books through the same rulebook.
-  function csvParse(text) {
-    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-    const rows = [];
-    let row = [], field = "", q = false;
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i];
-      if (q) {
-        if (c === '"') {
-          if (text[i + 1] === '"') { field += '"'; i++; }
-          else q = false;
-        } else field += c;
-      } else if (c === '"') q = true;
-      else if (c === ",") { row.push(field); field = ""; }
-      else if (c === "\n" || c === "\r") {
-        if (c === "\r" && text[i + 1] === "\n") i++;
-        row.push(field); field = "";
-        if (row.length > 1 || row[0] !== "") rows.push(row);
-        row = [];
-      } else field += c;
+  const csvParse = SHEETS_CORE.csvParse;   // one reader, in core
+  /* Text pasted into the page instead of a file dropped on it. The same
+     report reaches the clipboard two ways and only one of them is a CSV:
+     opened in Notepad it is the file, commas and all, but opened in Excel
+     and copied as cells it arrives TAB separated, which the reader above
+     sees as one enormous field per line and refuses as "not a report this
+     reads". Excel is the likely route, so a tab-separated paste is turned
+     back into CSV rather than rejected.
+
+     The test is the first line only: more tabs on it than commas outside
+     quotes. Not "no commas" - these reports carry a print date reading
+     "August 17, 2026", and Excel does not quote it on the clipboard
+     because a comma is not the tab it is separating on, so one bare comma
+     turns up in a paste that is plainly tab separated. A real CSV of these
+     reports has thirty-odd commas and no tabs; a copy out of Excel has
+     thirty-odd tabs and that one comma. Nothing that already worked
+     changes shape. */
+  function pastedCsv(text) {
+    let t = String(text == null ? "" : text);
+    if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+    t = t.replace(/\r\n?/g, "\n").replace(/^\n+/, "").replace(/\s+$/, "");
+    if (!t) return "";
+    const nl = t.indexOf("\n");
+    const first = t.slice(0, nl < 0 ? t.length : nl);
+    let tabs = 0, bare = 0, q = false;
+    for (const c of first) {
+      if (c === '"') q = !q;
+      else if (c === "\t" && !q) tabs++;
+      else if (c === "," && !q) bare++;
     }
-    row.push(field);
-    if (row.length > 1 || row[0] !== "") rows.push(row);
-    return rows;
+    if (!tabs || tabs <= bare) return t;
+    // tab separated: re-emit as CSV, quoting only what has to be quoted
+    return t.split("\n").map(line => line.split("\t").map(f =>
+      /[",\n]/.test(f) ? '"' + f.replace(/"/g, '""') + '"' : f).join(",")
+    ).join("\r\n");
   }
+
   // Excel-mangled headcodes: "2.00E+05" was 2E05 before the spreadsheet
   // read it as a number. The mapping back is unambiguous.
   const HC_MANGLED = /^(\d)\.00E\+(\d{2})$/;
@@ -786,19 +1893,56 @@ const GENIUS = (() => {
     const m = HC_MANGLED.exec(h || "");
     return m ? m[1] + "E" + m[2] : (h || null);
   }
+  /* One spelling of a date, whatever the report used. Genius writes the
+     year both ways and does not always agree with itself: on the 17/08/26
+     export the summary header says "Diagram Summary for: 17/08/26" while
+     every detail row says "On 17/08/2026". Dates are the key the two halves
+     are joined on, so two spellings meant no date had both halves and the
+     build stopped with "No weekday dates found in the reports" - the whole
+     day refused over a year written twice as long. Everything that reads a
+     date goes through here. */
   const shortDate = d => {
     const m = /^(\d\d\/\d\d\/)\d\d(\d\d)$/.exec(d || "");
     return m ? m[1] + m[2] : d;
   };
+  /* The allocated unit as the sheets write it: last three digits, the class
+     dropped because column B already carries it - 375905 reads "905" beside
+     "4 375-9". Exports pad ("000000395001"), so strip to digits first. A
+     blank, a placeholder or anything that is not a unit number gives "",
+     which leaves the column empty for the depot to fill in by hand. */
+  function unitNo(raw) {
+    const d = String(raw || "").replace(/\D/g, "").replace(/^0+/, "");
+    return d.length >= 6 ? d.slice(-3) : "";
+  }
+  /* The whole numbers, every one of them: a formation's cell reads
+     "395011, 395023." and unitNo keeps the last three digits of the last
+     one, which is what the books print. The berth-request road looks a
+     unit up by its full number and needs to find it whichever end of the
+     formation it is on. */
+  function unitList(raw) { return String(raw || "").match(/\d{6}/g) || []; }
+  /* Returns the column numbers, or the names that are not there. An export
+     can be the right report with the wrong columns picked - the 16/08
+     Integrale Summary came out without Cov, Position and Last Train Note,
+     which are all things the exporter lets you choose - and "that doesn't
+     look like the Diagram Summary export" sends somebody hunting for the
+     wrong file when what they need is three tick boxes. */
   function headerIndex(rows, wanted) {
     const hdr = rows[0].map(x => x.trim());
-    const idx = {};
+    const idx = {}, missing = [];
     for (const w of wanted) {
       idx[w] = hdr.indexOf(w);
-      if (idx[w] < 0) return null;
+      if (idx[w] < 0) missing.push(w);
     }
-    return idx;
+    return missing.length ? { missing } : idx;
   }
+  const missingCols = c => c && c.missing
+    ? " It is missing the " + c.missing.join(", ") + " column" +
+      (c.missing.length === 1 ? "" : "s") +
+      " — add " + (c.missing.length === 1 ? "it" : "them") +
+      " to the export and run it again."
+    : "";
+  /* Which Integrale export a CSV is, off its header row: "sum" (Diagram
+     Summary), "det" (Diagrams), or null for anything else. */
   function sniffIntegrale(text) {
     const rows = csvParse(text.slice(0, 4000));
     if (!rows.length) return null;
@@ -813,7 +1957,12 @@ const GENIUS = (() => {
     const rows = csvParse(text);
     const c = headerIndex(rows, ["Code", "Cov", "Type", "Start Time",
       "Position", "Start Location", "End Time", "End Location"]);
-    if (!c) throw new Error("That CSV doesn't look like the Integrale Diagram Summary export.");
+    if (!c || c.missing) throw new Error(
+      "That CSV doesn't look like the Integrale Diagram Summary export." + missingCols(c));
+    /* Optional, because an older export may not carry it: the allocated unit.
+       Not in the required list above - a missing column must not refuse the
+       file, it just leaves the unit column blank for the depot to write in. */
+    const stockAt = rows[0].map(x => x.trim()).indexOf("Start Stock");
     const out = [];
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
@@ -826,11 +1975,13 @@ const GENIUS = (() => {
         diag: code,
         fleet: (r[c["Type"]] || "").trim(),
         pos: parseInt(r[c["Position"]], 10) || 1,
-        start: st[1] ? mins(st[1]) : 0,
+        // tmin, not mins: an export that has been through Excel writes "8:34:00"
+        start: st[1] ? tmin(st[1]) : 0,
         from: (r[c["Start Location"]] || "").trim(),
         to: (r[c["End Location"]] || "").trim(),
-        end: et[1] ? mins(et[1]) : 0,
+        end: et[1] ? tmin(et[1]) : 0,
         uncovered: (r[c["Cov"]] || "").trim().toUpperCase() === "UNCOVERED",
+        unit: stockAt >= 0 ? unitNo(r[stockAt]) : "",
       });
     }
     return out;
@@ -840,9 +1991,17 @@ const GENIUS = (() => {
     const c = headerIndex(rows, ["Diagram Code", "Diagram Date", "Start Tiploc",
       "Start Location Name", "Start Time", "Activity", "Headcode",
       "End Tiploc", "End Location Name", "End Time"]);
-    if (!c) throw new Error("That CSV doesn't look like the Integrale Diagrams export.");
+    if (!c || c.missing) throw new Error(
+      "That CSV doesn't look like the Integrale Diagrams export." + missingCols(c));
+    /* Cumulative Miles is what the Metro sheet's MILES column and the 395
+       sheet's MG are made of. Genius carries the same figure and Integrale
+       was simply never read for it, so every Integrale build came out with
+       both columns blank and nothing saying why. Looked up outside the
+       required set, so an export without the column still builds. */
+    const hdr = (rows[0] || []).map(x => String(x || "").trim().toLowerCase());
+    const cmi = hdr.indexOf("cumulative miles");
     const diags = new Map();     // code -> {date, legs, stabledOnly}
-    let mangled = 0;
+    let mangled = 0, badTime = 0;
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
       const code = (r[c["Diagram Code"]] || "").trim();
@@ -862,27 +2021,45 @@ const GENIUS = (() => {
         eN: (r[c["End Location Name"]] || "").trim(),
         eTime: r[c["End Time"]] || "",
         hc: hc ? hc.slice(0, 4) : null,
+        // the running total REACHED BY THE END of this leg
+        cum: cmi >= 0 ? parseFloat(r[cmi]) : NaN,
       });
     }
     // legs -> the itinerary rows assemble()/buildDate expect, with the
     // same past-midnight rolling parseDetail applies
     const byDate = new Map();
-    const stabled = [];
+    const stabled = [], unreadable = [];
     for (const [code, d] of diags) {
       if (!d.legs.length) { stabled.push(code); continue; }
       let prev = -1;
       const roll = v => { while (v < prev - 60) v += 1440; prev = Math.max(prev, v); return v; };
       const out = [];
+      /* Each stop keeps the running total as it stood WHEN IT WAS THERE -
+         the leg's start carries what had been run before it, its end what
+         has been run after. A stint's MG is then the difference between its
+         two ends, exactly as the Genius path works it out. */
+      let ml = 0, top = 0, anyMl = false;
       for (const leg of d.legs) {
+        /* An unreadable time is dropped rather than carried: Math.max with
+           NaN is NaN, so one bad cell kills the past-midnight rolling for
+           the rest of the diagram and prints a NaN+NaN row in the book. */
+        const sv = tmin(leg.sTime), ev = tmin(leg.eTime);
+        if (sv === null || ev === null) { badTime++; continue; }
+        const before = ml;
+        if (isFinite(leg.cum)) { ml = leg.cum; top = Math.max(top, ml); anyMl = true; }
         out.push({ code: leg.sT, name: leg.sN, arr: null,
-                   dep: roll(mins(leg.sTime)), hc: leg.hc });
-        out.push({ code: leg.eT, name: leg.eN, arr: roll(mins(leg.eTime)),
-                   dep: null, hc: null });
+                   dep: roll(sv), hc: leg.hc, ml: before });
+        out.push({ code: leg.eT, name: leg.eN, arr: roll(ev),
+                   dep: null, hc: null, ml });
       }
+      if (anyMl) out.miles = top;
+      /* a diagram whose every leg was dropped for a bad time is not stable,
+         it is unreadable - and is said to be, by name */
+      if (!out.length) { unreadable.push(code); continue; }
       if (!byDate.has(d.date)) byDate.set(d.date, new Map());
       byDate.get(d.date).set(code, out);
     }
-    return { byDate, stabled, mangled };
+    return { byDate, stabled, unreadable, mangled, badTime };
   }
   // ---- Genius CSV exports (the same two reports, saved as CSV) ----
   // Every line repeats the whole report header and carries its data at the
@@ -895,6 +2072,8 @@ const GENIUS = (() => {
       if ((row[i] || "").trim() === label) return i + 1;
     return -1;
   }
+  /* Which Genius report a CSV export is, off the title every line repeats:
+     "sum", "det", or null for anything else (an Integrale CSV included). */
   function sniffGeniusCsv(text) {
     const rows = csvParse(text.slice(0, 4000));
     if (!rows.length) return null;
@@ -911,13 +2090,18 @@ const GENIUS = (() => {
       const f = r.slice(ni).map(x => (x || "").trim());
       // code, units, fleet, start fuel, POS, at, from, to, at, …
       if (!/^[A-Z]{2}\d{3}$/.test(f[0] || "")) continue;
-      if (!TM.test(f[5] || "") || !TM.test(f[8] || "")) continue;
-      const key = f[0] + "\u0000" + f[5];
+      const st = tmin(f[5]), en = tmin(f[8]);
+      if (st === null || en === null) continue;
+      // the date belongs in the key: a two-day export repeats a diagram at
+      // the same start time on both days, and day two was dropped
+      const key = shortDate((r[di] || "").trim()) + "\u0000" + f[0] + "\u0000" + f[5];
       if (seen.has(key)) continue;          // the export repeats rows per page
       seen.add(key);
-      out.push({ date: (r[di] || "").trim(), diag: f[0], fleet: f[2],
-                 pos: parseInt(f[4], 10) || 1, start: mins(f[5]),
-                 from: f[6], to: f[7], end: mins(f[8]) });
+      // f[1] is the UNITS column - empty on every export seen so far, but it
+      // is the allocated unit when the controller has filled it in
+      out.push({ date: shortDate((r[di] || "").trim()), diag: f[0], fleet: f[2],
+                 pos: parseInt(f[4], 10) || 1, start: st,
+                 from: f[6], to: f[7], end: en, unit: unitNo(f[1]), units: unitList(f[1]) });
     }
     return out;
   }
@@ -927,61 +2111,113 @@ const GENIUS = (() => {
       const gi = afterLabel(r, "Diagram"), oi = afterLabel(r, "On"),
             fi = afterLabel(r, "Fuel Miles");
       if (gi < 0 || oi < 0 || fi < 0) continue;
-      const diag = (r[gi] || "").trim(), date = (r[oi] || "").trim();
+      const diag = (r[gi] || "").trim(), date = shortDate((r[oi] || "").trim());
       if (!/^[A-Z]{2}\d{3}$/.test(diag)) continue;
       const f = r.slice(fi).map(x => (x || "").trim());
       // from, name, arr, dep, activity, headcode, miles, fuel, to, name, arr
       const key = date + "\u0000" + diag;
-      if (!state.has(key)) state.set(key, { out: [], prev: -1 });
+      if (!state.has(key)) state.set(key, { out: [], prev: -1, ml: 0 });
       const st = state.get(key);
       const roll = v => {
         while (v < st.prev - 60) v += 1440;
         st.prev = Math.max(st.prev, v);
         return v;
       };
-      const arr = TM.test(f[2]) ? roll(mins(f[2])) : null;
-      const dep = TM.test(f[3]) ? roll(mins(f[3])) : null;
+      const av = tmin(f[2]), dv = tmin(f[3]);
+      const arr = av === null ? null : roll(av);
+      const dep = dv === null ? null : roll(dv);
       if (arr === null && dep === null) continue;
+      /* The activity column is almost always blank; "#" is Genius marking a
+         shunt on the spot. Kept because a stand with one is the unit being
+         put away, and a stand without one can be a pause on the way home. */
+      /* The export's Miles column is already RUNNING - 0.10, 6.72, 10.31
+         down the diagram, with the leg's own mileage in the next column -
+         so the day's total is the last figure, not the sum (summing gave
+         SG712 5,445 miles for a day). Each row also keeps the running
+         figure it had REACHED, because the 395 allocation sheet's MG
+         column is per WORKING: the delta between a stint's two ends.
+         The PDF report has no such column and leaves it all undefined,
+         which the sheets print as blank. */
+      /* ev: the activity word itself - ATTTT, DETTT, ATTACH, DETACH - kept
+         beside the '#' flag for the berth-request road, which needs to know
+         a diagram splits before it suggests a unit for it. */
       st.out.push({ code: f[0], name: f[1], arr, dep,
-                    hc: f[5] ? f[5].slice(0, 4) : null });
-      if (TM.test(f[10]))
-        st.out.push({ code: f[8], name: f[9], arr: roll(mins(f[10])),
-                      dep: null, hc: null });
+                    ev: /^(ATTTT|ATTACH|DETACH|DETTT)$/i.test(f[4] || "") ? f[4].toUpperCase() : null,
+                    hc: f[5] ? f[5].slice(0, 4) : null,
+                    act: f[4] === "#" ? "#" : null, ml: st.ml });
+      const ml = parseFloat(f[6]);
+      if (!isNaN(ml)) {
+        st.ml = ml;
+        st.out.miles = Math.max(st.out.miles || 0, ml);
+      }
+      /* The to-side clock read the same tolerant way as the from-side: a
+         cell Excel has re-saved ("9:10:00") failed the strict test here and
+         the arrival stop was silently dropped, which moved AM/PM berths. */
+      const tv = tmin(f[10]);
+      if (tv !== null)
+        st.out.push({ code: f[8], name: f[9], arr: roll(tv),
+                      dep: null, hc: null, ml: st.ml });
       if (!byDate.has(date)) byDate.set(date, new Map());
       byDate.get(date).set(diag, st.out);
     }
     return byDate;
   }
 
-  function buildIntegrale(texts) {
+  /* Integrale input -> the same books build() returns. `texts` are the two
+     CSV exports as strings (Diagram Summary and Diagrams, either order,
+     both required); a stable-all-day placeholder diagram is left out with a
+     note. opts as for build(). */
+  function buildIntegrale(texts, opts) {
     let sumRows = null, det = null;
     for (const t of texts) {
       const kind = sniffIntegrale(t);
       if (kind === "sum") sumRows = parseSummaryCsv(t);
       else if (kind === "det") det = parseDetailCsv(t);
     }
-    if (!sumRows) throw new Error("No Integrale Diagram Summary rows found - drop the Diagram Summary CSV export as well.");
-    if (!det) throw new Error("No Integrale diagram legs found - drop the Diagrams CSV export as well.");
+    if (!sumRows) throw new Error("No Integrale Diagram Summary rows found — drop the Diagram Summary CSV export as well.");
+    if (!det) throw new Error("No Integrale diagram legs found — drop the Diagrams CSV export as well.");
     const notes = [];
+    const count = (n, one, many) => n + " " + (n === 1 ? one : many);
     if (det.stabled.length) {
       const drop = new Set(det.stabled);
       sumRows = sumRows.filter(r => !drop.has(r.diag));
-      notes.push(det.stabled.length + " stable-all-day diagram(s) with no " +
-        "movements left out: " + det.stabled.join(", "));
+      notes.push(count(det.stabled.length, "stable-all-day diagram", "stable-all-day diagrams") +
+        " with no movements left out: " + det.stabled.join(", "));
+    }
+    if (det.badTime)
+      notes.push(count(det.badTime, "leg", "legs") + " left out — the Start or" +
+        " End Time cell was blank or unreadable; check the export" +
+        (det.unreadable.length
+          ? " (" + det.unreadable.join(", ") + " " +
+            (det.unreadable.length === 1 ? "has" : "have") +
+            " no readable leg at all, so " +
+            (det.unreadable.length === 1 ? "it is" : "they are") + " left out)"
+          : ""));
+    if (det.unreadable.length) {
+      const drop = new Set(det.unreadable);
+      sumRows = sumRows.filter(r => !drop.has(r.diag));
     }
     if (det.mangled)
-      notes.push(det.mangled + " headcode(s) recovered from spreadsheet " +
-        "number formatting (e.g. 2.00E+05 read back as 2E05) - re-export " +
-        "the CSV with text columns to avoid this");
+      notes.push(count(det.mangled, "headcode", "headcodes") + " recovered from" +
+        " spreadsheet number formatting (e.g. 2.00E+05 read back as 2E05) —" +
+        " re-export the CSV with text columns to avoid this");
     const uncovered = sumRows.filter(r => r.uncovered).length;
     if (uncovered)
-      notes.push(uncovered + " of " + sumRows.length +
-        " diagrams are marked Uncovered in the plan");
-    return assemble(sumRows, det.byDate, notes);
+      notes.push(uncovered + " of " + sumRows.length + " diagrams " +
+        (uncovered === 1 ? "is" : "are") + " marked Uncovered in the plan");
+    return assemble(sumRows, det.byDate, notes, opts);
   }
 
-  return { build, buildIntegrale, sniffIntegrale, sniffGeniusCsv, pdfText,
-           parseSummary, parseDetail, _stopsOf: stopsOf, _boundaries: boundaries };
+  // _stopsOf and _boundaries are the golden tests' hooks into the two
+  // shapes shared with the weekend engine; nothing else calls them.
+  return { build, hsDaysFrom, read, buildIntegrale, sniffIntegrale, sniffGeniusCsv, pastedCsv,
+           pdfText,
+           /* parseSummaryCsvG is out here for the shortages road, which wants
+              the POS column and nothing else the weekday pipeline does with
+              it - one Summary reader for both, rather than a second one that
+              would drift. */
+           parseSummary, parseSummaryCsvG, parseDetail,
+           _stopsOf: stopsOf, _boundaries: boundaries };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = GENIUS;
 if (typeof globalThis !== "undefined") globalThis.GENIUS = GENIUS;

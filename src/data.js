@@ -23,7 +23,7 @@ const DEST_TLC = {
   "NEW CROSS": "NWX", "DARTFORD": "DFD", "GRAVESEND": "GRV",
   "SLADE GREEN": "SGR", "BARNEHURST": "BNH", "CRAYFORD": "CRY",
   "PLUMSTEAD": "PLU", "HASTINGS": "HGS", "ORE": "ORE",
-  "HERNE HILL": "HNH", "BECKENHAM JUNCTION": "BEC", "BROMLEY NORTH": "BMN",
+  "HERNE HILL": "HNH", "BECKENHAM JUNCTION": "BKJ", "BROMLEY NORTH": "BMN",
   "SWANLEY": "SAY", "EBBSFLEET INTERNATIONAL": "EBD",
   "SELHURST DEPOT": "SEL", "STEWARTS LANE": "SL", "SIDCUP": "SID",
   "BELLINGHAM": "BGM", "CRANMORE": "CRANMORE", "LONDON BRIDGE (VIA ORP)": "LBG",
@@ -146,6 +146,54 @@ const SIDING_CLASS_RE = new RegExp(
   const GP_ROAD = { "GROVE PARK C.S.D": "SD", "GROVE PARK DOWN CHS": "DN",
     "GROVE PARK UP C.H.S": "UP", "GROVE PARK UP HEADSHUNT": "UP",
     "GROVE PARK DPT CTRY ED EXT": "SD" };
+  /* Which road at the two metro depots a unit comes off, for the ROAD column
+     of the Metro sheets. The same knowledge as GP_ROAD above, which the
+     berthing books print against the headcode - but that one is Grove Park
+     only, and it abbreviates for a notes column where this is a column of
+     its own.
+
+     The words are the depot's, taken from the December 2025 workbook, which
+     writes DOWNS, C/END and L/END on its Dartford sheet and SG UPS in its
+     comments. The road NUMBER it writes there - "1 UP", "4 UP" - is beyond
+     the reports, which name a berth and not which of its roads, so the up
+     sidings are the unnumbered UPS. Both headshunts are roads at the depot
+     end, and the country and London end extensions are the depot's own
+     C/END and L/END. */
+  const DEPOT_ROAD = {
+    "GROVE PARK C.S.D": "SHED",
+    "GROVE PARK DOWN CHS": "DOWNS",
+    "GROVE PARK UP C.H.S": "UPS",
+    "GROVE PARK UP HEADSHUNT": "UPS",
+    "GROVE PARK DPT CTRY ED EXT": "C/END",
+    "GROVE PARK DPT LNDN ED EXT": "L/END",
+    "SLADE GREEN T&R.S.M.D": "SHED",
+    "SLADE GREEN UP C.H.S": "UPS",
+    "SLADE GREEN DPT EAST HSHNT": "SHED",
+  };
+  /* The same roads under the names the weekend PRINTS use for them, so the
+     weekend Metro book fills its ROAD column from the same knowledge as the
+     weekday one. Nothing here is a guess: each line joins two long names
+     this file already carries - LOC_LONG below spells the print code out,
+     and that spelling is the DEPOT_ROAD key beside it.
+
+       G Pk Dep   Grove Park Carriage Servicing Depot        = GROVE PARK C.S.D
+       G Pk DnSd  Grove Park Down Carriage Holding Sidings   = GROVE PARK DOWN CHS
+       G Pk UpSd  Grove Park Up Carriage Holding Sidings     = GROVE PARK UP C.H.S
+       Gvpuphs    Grove Park Up Headshunt                    = GROVE PARK UP HEADSHUNT
+       GrPkDCtEE  Grove Park Depot Country End Extension     = GROVE PARK DPT CTRY ED EXT
+       S Gn Dep   Slade Green Traction & R.S. Maintenance Depot = SLADE GREEN T&R.S.M.D
+       S Gn U Sd  Slade Green Up Carriage Holding Sidings    = SLADE GREEN UP C.H.S
+       SldGrDEHs  Slade Green Depot East Headshunt           = SLADE GREEN DPT EAST HSHNT
+
+     GROVE PARK DPT LNDN ED EXT - the L/END road - has no counterpart here:
+     no print seen has named it yet. A road with no line stays blank rather
+     than being guessed at, which is what the column does everywhere else
+     the tool does not know. */
+  const PRINT_ROAD = {
+    "G Pk Dep": "SHED",   "G Pk DnSd": "DOWNS", "G Pk UpSd": "UPS",
+    "Gvpuphs": "UPS",     "GrPkDCtEE": "C/END",
+    "S Gn Dep": "SHED",   "S Gn U Sd": "UPS",   "SldGrDEHs": "SHED",
+  };
   const SIDING_NOTES = { "ASHFORD EAST BTH SDGS": "EAST SIDINGS",
     "ASHFORD UP SIDINGS": "UP SIDINGS", "SLADE GREEN UP C.H.S": "UPS",
     "TONBRIDGE DM SIDING": "DNM", "TONBRIDGE JUB SDGS": "JUB" };
@@ -188,7 +236,19 @@ const SIDING_CLASS_RE = new RegExp(
     DARTFD: "Dartford", PLMSTCS: "Plumstead C.H.S", ORPNGTN: "Orpington",
     ORPNDSG: "Orpington Down Sdgs", BELNGMS: "Bellingham Siding",
     CANONST: "Cannon Street", SIDCUPS: "Sidcup Siding", STROOD: "Strood",
-    STLNSHN: "St Leonards Shunt Neck", STLNCET: "St Leonards CET",
+    /* Without this the export's own truncated spelling stood as the section
+       name, so METRO_ORDER's "CHARING CROSS" matched nothing and the
+       location came out as a LONDON CHARING X tab ranked last, after every
+       named one. The destination side always worked - NAME_CODE carries the
+       truncation - which is why it went unnoticed. */
+    CHRX: "Charing Cross",
+    /* Genius spells Ore's siding plural and West Marina's neck without
+       the stop; BERTH_SHEETS and NON_BERTH_VISIT are keyed the other
+       way, so without these two every Genius build says "Ore Up Sidings
+       is not in the section list" and the neck's visit guard never
+       fires. */
+    OREESDG: "Ore Up Siding",
+    STLNSHN: "St. Leonards Shunt Neck", STLNCET: "St Leonards CET",
     FLKSTNE: "Folkestone East",
   };
   // Working locations that belong to a section without being berths - the
@@ -197,7 +257,6 @@ const SIDING_CLASS_RE = new RegExp(
   // rule set).
   const GROUP_EXTRA = {
     "WEST MARINA": new Set(["STLNSHN", "STLNCET"]),
-    // Folkestone East times come from the Train Roads, not the station
   };
   // Sidings, depots and sheds only. Stations are working locations, not
   // berths (the Maidstone West rule) - they qualify only as the overnight
@@ -214,7 +273,18 @@ const SIDING_CLASS_RE = new RegExp(
   const NAME_CODE = { "DARTFORD UP SIDINGS": "DFU", "GILLINGHAM UP SDGS": "GIU",
     "BELLINGHAM SIDING": "BGM", "PLUMSTEAD C.H.S": "PLU",
     "FOLKESTONE EAST": "FKE", "FOLKESTONE ETR": "FKE", "MINSTER THANET": "MSR",
-    "ST LEONARDS SHUNT NECK": "XSE", "ST LEONARDS CET": "XSE" };
+    "ST LEONARDS SHUNT NECK": "XSE", "ST LEONARDS CET": "XSE",
+    /* Charing Cross truncated. The reports abbreviate a long terminal name
+       ("London Blackfr's", "London Cannon St"), and any form the resolver
+       cannot place falls back to the first three letters - which for anything
+       beginning "London" is the useless LON. Note what is NOT here: bare
+       CHARING is Charing in Kent, CHG, a different station on the Maidstone
+       East line, so it must never be swept into this. */
+    "LONDON CHARING CROSS": "CHX", "LONDON CHARING X": "CHX",
+    "LONDON CHARING C": "CHX", "LONDON CHARING CR": "CHX",
+    "LONDON CHARING CRS": "CHX", "LONDON CHRING X": "CHX",
+    "CHARING CROSS": "CHX", "CHARING X": "CHX", "CHARING CRS": "CHX",
+    "CHG CROSS": "CHX", "CHRG CROSS": "CHX" };
   const FIX_CODE = { GLU: "GIU" };
   /* Formations the reports cannot place. Position says where a unit sits in
      its own diagram's formation, not which way that formation is facing, and
@@ -227,26 +297,213 @@ const SIDING_CLASS_RE = new RegExp(
      Key: the section, optionally a space and the entry's own time, then "|"
      and the diagram numbers as the sheet prints them, sorted. The timed form
      is looked up first. Give a time only when the same formation reads one
-     way earlier in the day and the other way later - RM101/RM102 leave
-     Ashford 102 first at 05 05 and 101 first at 15+43, and GT127/GT128 leave
-     Victoria 128 first at 05+50 and 127 first at 17 14. Everything else
+     way earlier in the day and the other way later (GT101/GT102 leave
+     Ashford 102 first at 05 05 and 101 first at 15+43). Everything else
      holds all day and is better named without a time, so it still applies
      when the timetable moves the working by a few minutes.
 
-     The mainline entries are taken from the hand-written book for 12/08. The
-     Metro ones are corrections marked on a book this tool produced for 10/08
-     and then put right by hand: six formations, each moved the same way
-     everywhere it appears, which is what an orientation correction looks
-     like. Metro diagram numbers (2xx, 4xx) do not collide with the mainline
-     ones, so the shared section names are safe. */
+     The mainline entries are from the hand-written 12/08 book, the Metro
+     ones from a 10/08 book marked up by hand. Metro diagram numbers (2xx,
+     4xx) do not collide with the mainline ones, so the shared section names
+     are safe. */
+  /* ---- turning round in the platform ----
+     A unit that comes off its berth, runs into the platform and then leaves
+     is standing the other way up by the time it goes: it backed in one end
+     and pulls out the other. The Summary's Position is the order it left the
+     BERTH in, so for those workings the sheet prints the formation reversed
+     - which is what the depot means by "the position from the platform is
+     the right one".
+
+     Whether it turns depends on which side of the station it arrives from
+     and which side it leaves towards. Same side, it reversed; opposite
+     sides, it ran straight through and the order stands.
+
+     The sides are read off the workings themselves rather than a track plan,
+     and hold for every Ramsgate formation checked against a real book. A
+     location that is not named here leaves the order alone and puts a line
+     on the review list, because guessing which way a train faces is the one
+     thing this must not do. */
+  const PLATFORM_TURN = {
+    RAMSGATE: {
+      platform: "RAMSGTE",
+      side: {
+        // towards Margate
+        MARGATE: "W", RAMSDRW: "W", RAM4985: "W", RAMSNEW: "W", RAMSUSW: "W",
+        // towards Minster, and everything beyond it
+        MINSTER: "E", DOVERP: "E", RAM5143: "E",
+      },
+    },
+    /* Dover Priory. RM013/014 back out of the Priory sidings to signal YE621
+       and depart the way they came, toward Ashford - the pin that held them
+       is derived by this. Everything via YE623 heads on to Faversham and
+       runs straight through, which is 015/016, 917/016 and 018, all correct
+       unpinned. The sides are empirical, read off both properly-exported
+       days: 621 with the Ashford exits, 623 opposite Faversham. */
+    "DOVER PRIORY": {
+      platform: "DOVERP",
+      side: {
+        // the Ashford/Folkestone end: both shunt signals and the sidings
+        DOVE621: "A", DOVE623: "A", DOVERPS: "A", ASHFKY: "A",
+        // the Faversham end, via Canterbury East
+        FAVRSHM: "F",
+      },
+    },
+    /* Faversham. FT019/020 come off the Up Sidings and head for Dover -
+       same side, so they turn, which is what their pin recorded. 021/022
+       come off the same road toward Gillingham - opposite side, straight -
+       and were always right unpinned. The Up Sidings therefore sit at the
+       Dover end. The Back Road is left out on purpose: no coupled working
+       off it appears in the days to hand, so one would be named for review
+       rather than guessed. */
+    FAVERSHAM: {
+      platform: "FAVRSHM",
+      side: {
+        FAVRUPS: "E", DOVERP: "E",
+        GLNGHMK: "W", STNGBRN: "W",
+      },
+    },
+    /* Hastings. RM029/030 start IN the platform, shunt out to Signal 70 and
+       come back, then leave for Battle - out and back the same side is the
+       turn their pin recorded, and the reports even show it: the section
+       starts at the station with 029 on Position 1, and 030 leads the
+       departure. The Park Sidings formations (033/034, 035/036/037, 038)
+       cross the station to Battle and run straight, all correct unpinned -
+       so Signal 70 is at the Battle end and the Park Sidings at the Ore
+       end. The St Leonards shunt neck is Battle-side too. */
+    HASTINGS: {
+      platform: "HASTING",
+      side: {
+        HASTS70: "W", BATTLE: "W", STLNSHN: "W",
+        HASTPSD: "E", OREE: "E",
+      },
+    },
+  };
+
+  /* ---- where a late stand is not the end of the day ----
+     A unit still on its berth at 20 00 is shown finishing there, even when it
+     goes out to work once more: the 3-cars put away at Ramsgate depot before
+     the 22 42 and the 22 53 read RE on the depot's own sheets. Victoria is
+     different. GT123/124 on Saturday 19/12 go into the sidings at 20+36, wait
+     for the 22 40 to Ramsgate and finish in the depot there at 01+04, and the
+     depot changed their VIC by hand. Those sidings are where a unit waits
+     between trains. One name for each pipeline: the reports' code and the
+     prints' spelling. */
+  const WAITS_FOR_WORK = new Set(["VICTGCS", "VictGroSh"]);
+
+  /* ---- counting the turns ----
+     Position 1 leads as a formation leaves its berth, and every time the
+     train changes ends after that it is the other way round. Every rule the
+     depot has confirmed is a case of it: Victoria's sidings always reverse in
+     the terminus and read highest first, Grove Park's run straight out and
+     read lowest first, West Marina's reverse in the shunt neck.
+
+     A Summary exported without "Show diagram sections" gives only the
+     morning's Positions. These tables are how the afternoon's order is worked
+     out from the morning's: start from the order the train left in, count the
+     places it turned round on the way, and turn it over for each. Held
+     against the sectioned 15/12 export, every order this gives is the order
+     the reports give. Anything not placed here leaves the order unworked and
+     named for review; a guess at which way a train faces is no use to anyone.
+
+       ends   where every train turns: the terminals, and the sidings that
+              are only open at one end
+       necks  a headshunt or shunt neck it stands in and comes back out of
+       sides  which side of a through station each neighbour is on - in and
+              out the same side is a turn. The yards and signals an empty
+              move reverses in on its way to the platform (ASHFDYW, RAMSDRW,
+              YE621) are put on the side that makes that come out right, as
+              PLATFORM_TURN's are.
+     Ramsgate depot is left out on purpose: it is open at both ends and units
+     are shunted about inside it. */
+  const TRAIN_TURNS = {
+    ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "GRVPCSD", "GRVPKDS",
+      "GRVPKUS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
+    necks: new Set(["GRVPUHS", "STLNSHN"]),
+    sides: {
+      ASHFKY: { ASHFDYW: "W", TONBDG: "W", LENHAM: "W", MSTONEE: "W",
+        ASHFEBS: "E", ASHFUPS: "E", DOVERP: "E", CNTBW: "E", FLKSTNE: "E",
+        FLKSETR: "E", FLKSTNC: "E", MINSTER: "E", RAMSGTE: "E" },
+      RAMSGTE: PLATFORM_TURN.RAMSGATE.side,
+      DOVERP: Object.assign({ FLKSTNE: "A", FLKSETR: "A" }, PLATFORM_TURN["DOVER PRIORY"].side),
+      FAVRSHM: Object.assign({ MARGATE: "E", RAMSGTE: "E", CNTBE: "E" }, PLATFORM_TURN.FAVERSHAM.side),
+      HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side),
+      // London one side, the coast the other
+      MSTONEE: { SWLY: "W", LENHAM: "E", ASHFKY: "E" },
+      GLNGHMK: { SWLY: "W", STROOD: "W", RCHT: "W", FAVRSHM: "E", STNGBRN: "E" },
+      MARGATE: { FAVRSHM: "W", RAMSGTE: "E", RAMSDRW: "E" },
+      TONBDG: { SVNOAKS: "W", ASHFKY: "E", TUNWELL: "E", TUNWTB: "E" },
+      ORPNGTN: { GRVPK: "W", SVNOAKS: "E" },
+      FLKSTNC: { ASHFKY: "W", FLKSTNE: "E", FLKSETR: "E", DOVERP: "E" },
+      BRSR: { MARGATE: "W", RAMSGTE: "E", RAMSDRW: "E", RAMSGTD: "E" },
+      MINSTER: { CNTBW: "W", RAMSGTE: "E", RAMSGTD: "E", RAMSDRW: "E" },
+      ASHFDYW: { ASHFKY: "W", CNTBW: "W", ASHFDNS: "E" },
+      BRNHRST: { ELTHAM: "W", SIDCUP: "E" },
+    },
+  };
+
+  /* The corrections below were written against the books of the timetable that
+     ended on Saturday 12 December 2026. The one that started the next day
+     gave the diagram numbers to different work: the 5S07 that was SG805/806
+     is SG814/815, so its correction stopped firing, and RM301/RM901 still
+     matched theirs while doing something else - on the Friday it turned a
+     pair round that the reports had right. So they hold for the dates they
+     were written for and no later. What the depot has since confirmed is a
+     rule of the road the train takes (outAsc and neckTurn in PROFILES_G),
+     which does not care what the diagram is called. */
+  const ORDER_FIX_UNTIL = "2026-12-12";
+  /* Three pins used to sit in this table and are now derived by
+     PLATFORM_TURN above - Dover Priory 014,013 (backs out via YE621),
+     Faversham 020,019 (Up Sidings to Dover, same side), and Hastings
+     030,029 (out to Signal 70 and back). Each is reproduced by the rule on
+     every day to hand; the sides tables above say how. */
   const ORDER_FIX = {
     "ASHFORD|004,905": ["004", "905"],
+    /* RM013 LEADS from Ashford to Dover Priory, per the depot, off the
+       18/09 book's 03+52. Ashford reads highest Position first, 013 is
+       Position 1, so unpinned it trails.
+
+       This is a pin rather than a rule because nothing in either report
+       separates it from the 05 22 to the same place. Both come out of the
+       Down Sidings, both run the yard to the platform and away to Dover
+       Priory, both split later, and the Summary gives both their Position
+       off the same berth. The one field that does differ is the one the
+       depot named: 5R05 runs THROUGH the platform as one working, where
+       5R02 becomes 2R02 there and goes into service. One example is not a
+       rule, and reading it as one would turn the 05 22 round too - which
+       would put 301 in front of 901, against what this table already
+       records for that formation. If the depot says the 05 22 should move
+       as well, that is the second example, and then it is a rule. */
+    "ASHFORD|013,014": ["013", "014"],
     "ASHFORD|114,115": ["115", "114"],
+    /* Both units come through the reports on Position 1 for this working, so
+       the numbers cannot separate them at all and the order was falling to
+       the diagram tie-break, which carries no meaning of its own. It is the
+       only coupled entry whose Positions are not 1..n on either properly
+       sectioned day.
+
+       128 LEADS and 117 TRAILS, per the depot.
+
+       Note for whoever reads this next: the hand-written TUE 18/08 book has
+       it the other way up, 117 on the first row of its 15 27 and 128 on the
+       second (rows 39 and 40). The depot says that book is wrong here, and
+       the depot is the authority on which end of a train is which - a
+       hand-kept book carrying an error is one of the reasons this tool
+       exists. So the entry-by-entry check against that book now reports this
+       one as a difference on purpose; it is not a regression. */
+    "ASHFORD|117,128": ["128", "117"],
     "ASHFORD|301,901,902": ["901", "902", "301"],
     "ASHFORD 15+43|101,102": ["101", "102"],
-    "DOVER PRIORY|013,014": ["014", "013"],
-    "FAVERSHAM|019,020": ["020", "019"],
-    "GROVE PARK|021,022": ["022", "021"],
+
+
+    /* 021,022 used to be pinned here, ["022","021"], off the hand-written
+       12/08 book. The depot says that row is wrong, the same way it said the
+       Ashford 117/128 one is: RM021 is Position 1 off the Grove Park Up
+       C.H.S and leads. The check is the 18/09 book, where SG811/SG812 leave
+       the SAME road on the next working out of it (5F92 at 17+00, against
+       021/022's 5F34 at 15+18) and print Position 1 first, unpinned, because
+       GROVE PARK is on the posAsc list. One road cannot face two ways, so
+       with the pin gone the section rule gives both pairs the same reading
+       and both agree with the depot. */
     "GROVE PARK|118,119": ["118", "119"],
     /* 301 is last at Ashford and first at Grove Park, so this cannot be a bare
        key. Untimed on purpose: the book shows 15+54 on every sheet, but a
@@ -264,29 +521,40 @@ const SIDING_CLASS_RE = new RegExp(
        fires. Caveat: the key is built before attaching units are filtered, so
        if 5S07 ever runs with a third unit this stops matching. */
     "GROVE PARK|805,806": ["806", "805"],
-    "HASTINGS|029,030": ["030", "029"],
-    /* Ramsgate reads six formations lowest-Position-first and these five
-       highest-first, so the section keeps the ascending rule and the five are
-       named. Confirmed twice over: they are the five the 12/08 Ramsgate book
-       prints backwards from the tool, and the same five a tester marked up
-       off a later day. */
-    "RAMSGATE|043,044,910": ["910", "044", "043"],
-    "RAMSGATE|045,911,912": ["045", "912", "911"],
-    "RAMSGATE|052,053": ["053", "052"],
-    /* No section: this formation reads the same way wherever it turns up.
-       RM046/RM047/RM913 print 913 first in the 12/08 Ramsgate book at 07 02
-       and again in the mainline book off Grove Park at 16+13 - the same three
-       units, the same way round, hours apart. A tester found Grove Park the
-       other way on a later day, when the Position field had moved under it,
-       so the order is pinned to the formation rather than re-derived per
-       section. Only use a bare key where the order really is the same
-       everywhere: RM043/RM044 read one way at Grove Park and the other at
-       West Marina, and would be wrong pinned. */
+
+    /* Ramsgate's backwards formations are not pinned here: PLATFORM_TURN
+       above derives them, and a pin keyed on an exact set of diagrams stops
+       matching the day the formation runs a unit short (043/044/910 running
+       as 043/044). */
+    /* No section: this formation reads the same way wherever it turns up -
+       913 first at Ramsgate 07 02 and off Grove Park at 16+13 alike. It is
+       kept for GROVE PARK, where the Position field has been known to move
+       under it; at Ramsgate PLATFORM_TURN gives the same order unaided. Not
+       narrowed to a GROVE PARK key on purpose: the lookup warns whenever a
+       formation has an order recorded somewhere and no key fires, so a
+       section key would put a false review note on every Ramsgate
+       appearance of the trio.
+
+       Only use a bare key where the order really is the same everywhere:
+       RM043/RM044 read one way at Grove Park and the other at West Marina,
+       and would be wrong pinned. */
     "046,047,913": ["913", "047", "046"],
-    "RAMSGATE|907,908,909": ["909", "908", "907"],
     "VICTORIA 17 14|127,128": ["127", "128"],
     // Metro, from the marked-up 10/08 book
     "BELLINGHAM SIDING|461,462": ["461", "462"],
+    /* These two agree with the order the Position column already gives, and
+       a pin that agrees with the reports is usually one standing in for a
+       missing section rule. That is what they were: CANNON STREET was not on
+       the Metro posAsc list, so the one formation there with no pin printed
+       the other way up - 702 ahead of 701 - and the depot reported it. The
+       section is named now (PROFILES_G below).
+
+       They stay anyway, and not from timidity. 403,404 and 405,406 are also
+       pinned at SLADE GREEN, and the review list says so whenever a pinned
+       formation turns up somewhere its pin does not reach; drop these and
+       Cannon Street collects that note every day for an order that is now
+       right by rule. Same reasoning as the bare 046,047,913 key below - the
+       table already prefers a redundant entry to a standing false alarm. */
     "CANNON STREET|403,404": ["403", "404"],
     "CANNON STREET|405,406": ["405", "406"],
     "GILLINGHAM|201,422": ["422", "201"],
@@ -325,15 +593,41 @@ const SIDING_CLASS_RE = new RegExp(
   const PROFILES_G = [
     { bucket: "main", fleets: { "375/6": "4 375", "375/9": "4 375-9",
         "375/3": "3 375", "377/5": "4 377", "376/0": "5 376" },
-      // Ramsgate is NOT here. Its own book prints every coupled formation
-      // highest Position first - all five in the 12/08 book, and a tester
-      // flagged the same five off a later day. It was on this list until the
-      // Ramsgate book was compared against its real counterpart, which had
-      // never been done: every accuracy figure before that was the mainline
-      // book with Ramsgate cut out.
+      /* Ramsgate IS on the posAsc list below, and has to stay there: six of
+         its coupled formations read lowest Position first and five read
+         highest first (measured against the real 12/08 Ramsgate book), so
+         turning the whole section round only swaps which five come out
+         wrong. The five are the platform turns PLATFORM_TURN derives. */
       posAsc: new Set(["DOVER PRIORY", "FAVERSHAM", "FOLKESTONE EAST",
         "GILLINGHAM", "GROVE PARK", "HASTINGS", "RAMSGATE", "SLADE GREEN"]),
       roadPosAsc: new Map([["ASHFORD UP SIDINGS", true]]),
+      /* The way out decides it, not only the road. Ashford's Down Sidings and
+         Tonbridge's platforms read highest first for London, and a train for
+         the coast leaves by the other end, so it reads lowest first. The
+         03+52 (RM013 leading), the 05 22 (RM901 leading on 14-17/12, RM301
+         on Friday 18/12) and the Tonbridge 05+08 to Hastings (RM036 leading)
+         are all the depot's own. Keyed by the road, then by the first place
+         it calls after the section. */
+      outAsc: new Map([
+        ["ASHFORD DOWN SIDINGS", { via: "ASHFKY",
+          to: new Set(["DOVERP", "FLKSTNE", "CNTBW", "MINSTER", "RAMSGTE"]) }],
+        ["TONBRIDGE", { via: "TONBDG",
+          to: new Set(["TUNWELL", "TUNWTB", "BATTLE", "HASTING"]) }],
+      ]),
+      /* Drawn forward into the Up Headshunt and back out, the 5S07 leaves for
+         Orpington the other way round from the order it left the Up sidings
+         in: SG815 leads, not SG814. Nothing else on this book goes out that
+         way. West Marina's shunt neck is not here because every departure
+         uses it, and that section's highest-first already allows for it. */
+      neckTurn: new Set(["GRVPUHS"]),
+      /* A unit put away here for the evening is shown finishing here until it
+         goes, even when all it does next is run home empty. The 23+10 takes
+         three 375/9s from Ramsgate depot to Ashford every night (904/905/916,
+         901/911/912 on a Friday), in by 20 34 at the latest: the depot wants
+         RE on every line before it, and AFK on the 23+10's own. Everywhere
+         else an empty run out of the area is the unit going home. The High
+         Speed units that do the same at 22+25 are not in this book. */
+      heldTill: new Set(["RAMSGTD"]),
       // Tonbridge and Faversham look like first-departure sections in the
       // book - it times them off the berth, not the platform a minute later
       // - but firstDep is the wrong tool: it takes the first move of the
@@ -349,10 +643,23 @@ const SIDING_CLASS_RE = new RegExp(
       // A platform starter's first move IS its platform departure, so those
       // keep the platform time.
       firstDepAll: true,
-      posAsc: new Set(), roadPosAsc: new Map(),
+      /* CANNON STREET reads lowest Position first, and the marked-up 10/08
+         book had already said so twice without anyone noticing: both of its
+         pinned formations, 403/404 and 405/406, are pinned to the order the
+         Position column gives, which is what a pin should never need to be.
+         The one Cannon Street formation with no pin, SG701/SG702, was
+         therefore the only one printing highest first - 702 ahead of 701 -
+         and the depot reported it. Naming the section is what the two pins
+         were standing in for; they are gone with it. */
+      posAsc: new Set(["CANNON STREET"]), roadPosAsc: new Map(),
       firstDep: new Set(["GROVE PARK", "SLADE GREEN"]),
       ecsOnlyOk: new Set(["GROVE PARK", "SLADE GREEN"]) },
     { bucket: "hs", fleets: { "395/0": "6 395" },
+      /* The High Speed allocation sheet is timed off the first time the unit
+         moves, the way the Metro one is: their own 18/08 sheet has AZ601 at
+         04+19 where the platform departure is 05+03. This is the reports
+         side only - see the weekend derivation below. */
+      firstDepAll: true,
       posAsc: new Set(), roadPosAsc: new Map(),
       firstDep: new Set(), ecsOnlyOk: new Set() },
   ];
@@ -363,95 +670,56 @@ const SIDING_CLASS_RE = new RegExp(
   // brief working calls all day and are never listed as re-departures -
   // need a stay of berthing length before they split.
 
-  /* ==== Sectional Appendix ==========================================
-     Kent / Sussex / Wessex Routes Sectional Appendix, June 2026.
+  /* SVNOCHS, the Sevenoaks siding, is the fifth and reads exactly like the
+     others: nothing is based there, and the only call on it in the 18/09
+     reports is RM043 running in off the 5Z37 at 10:42 and straight back out
+     on the 5Z39 at 10:56 - fourteen minutes, a turnback on a route-learning
+     move. Counted a berthing it opened a SEVENOAKS page in the book for that
+     one line, and it took the column D of RM043's Grove Park 09+58 entry
+     with it: the unit's next real berth is back at the Grove Park down
+     sidings at 16+19, which is GPD, and the depot asked for GPD. */
+  /* PLMSTCS, the Plumstead sidings, is a real berthing siding as well -
+     465s stand there all day (SG470/471, 10 49 to 17 14 on 21/10) and start
+     out of it (SG459/460 at 06 15) - but the stay is what tells the two
+     apart, as at Sidcup. SG829, a 376 on a run of 5Z empty moves, came in
+     off the 5Z81 at 09 52 and went straight back out on the 5Z82 at 10 02
+     to reverse again at Barnehurst: counted a berthing, the mainline book
+     carried a Plumstead line for it that the depot does not want. Starts
+     of day and long stands are untouched; a turnround is not a berthing. */
+  const MINOR_SPUR = new Set(["HASTPSD", "BELNGMS", "STLNCET", "GLNGMUS",
+                              "SVNOCHS", "PLMSTCS"]);
+  // the same spurs as the Rules tab names them - one for every code above
+  const MINOR_SPUR_NAMES = { HASTPSD: "Hastings Park Sidings",
+    BELNGMS: "Bellingham Siding", STLNCET: "St Leonards CET",
+    GLNGMUS: "Gillingham Up Sidings", SVNOCHS: "Sevenoaks Siding",
+    PLMSTCS: "Plumstead Sidings" };
+  /* The same spurs under the names the weekend PRINTS use for them, so the
+     weekend books read a brief call at one the same way the weekday books
+     do. Three are the ones above (LOC_LONG below spells each one out, and
+     that spelling is the tiploc beside it):
 
-     The SA_ tables below are checks and nothing else: conditions
-     decidable from what the reports actually carry, which is the car
-     count, the class, the section, the berthing road, the destination
-     code and whether the move is passenger or empty. Each fires on one
-     row of one book and names the Appendix as its source.
+       Gill US    Gillingham Up Sidings  = GLNGMUS
+       Hast Pk S  Hastings Park Sidings  = HASTPSD
+       Bell Sd    Bellingham Siding      = BELNGMS
 
-     There is deliberately no standing-notes briefing here any more. A
-     page of prose restating the Appendix reads as authoritative, gets
-     believed without being checked, and an audit of the 24 notes we did
-     carry found a class invented, three lists short enough to mislead,
-     and two claims a reader had no way to verify. The Appendix itself
-     is the reference; this tool is not a substitute for it.
+     Sidcup Sd is the fourth, off the Sunday 06/09/26 prints, where it is the
+     Sidcup service's turnback rather than anywhere a unit is put away: the
+     unit comes off the platform, runs the two minutes in, stands nine to
+     sixteen minutes and goes straight back out to form the next working.
+     SG801 does it four times over the day and SG706 five, and with every one
+     of them counted a berthing the Metro book carried twenty-seven Sidcup
+     lines and the mainline book eight, for stands nobody puts a unit away
+     on. A unit that stands there PROPERLY is still berthed there - the rule
+     is the stay, not the place.
 
-     Rules that turn on a platform number, a signal or a siding road
-     number are deliberately absent and must not be added - the reports
-     do not carry them, so such a rule would guess, and a review note
-     that cries wolf teaches the reader to skip the whole list. Every
-     check here was counted against the real 12/08 and 10/08 books
-     before it went in; all seven are silent on both.                */
-
-  // "4 375-9" -> "375", "2 466" -> "466", "5 707" -> "707"
-  const SA_CLASS_RE = /^\d+\s+(\d{3})/;
-  // Berths where the Appendix names who may stand there.
-  const SA_BERTH_CLASS = {
-    "FAVERSHAM UP SIDINGS": { line: 16677,
-      allow: ["375", "376", "377", "395", "465", "466"],
-      msg: "only Classes 375, 376, 377, 395, 465 and 466 are authorised to" +
-           " berth in the Faversham Up Sidings" },
-    // Table D2A, Lee Spur Jn - Chislehurst Jn, note R7. The 375 and 376 are
-    // unrestricted on that same row, so this is a 377-only bar.
-    "GROVE PARK UP C.H.S": { line: 24809, deny: ["377"],
-      msg: "a Class 377 is not cleared for the Grove Park Up Sidings or the" +
-           " washer roads" },
-  };
-  /* Sidings that will not hold a 12-car Networker. Only the two whose bar
-     carries no road-number exception: the Appendix lets Dartford Up No. 1
-     and Plumstead No. 1 take twelve, and the reports never give a road
-     number, so listing those would flag lawful use. */
-  const SA_NO_12CAR = {
-    "SLADE GREEN UP C.H.S": { line: 9730,
-      msg: "the Slade Green Up Sidings will not hold 12 cars" },
-    "DARTFORD DOWN SIDINGS": { line: 9728,
-      msg: "the Dartford Down Sidings will not hold 12 cars" },
-  };
-  // 12-car Class 465, routes not permitted (SA 9718-9722). Only the limbs a
-  // destination code can settle; "via Herne Hill or Catford" and the New
-  // Beckenham spur need a route the reports do not carry.
-  const SA_NO_12CAR_DEST = {
-    VIC: { line: 9719, msg: "out of Victoria" },
-    BFR: { line: 9719, msg: "to Blackfriars" },
-    BMN: { line: 9721, msg: "on the Bromley North branch" },
-  };
-  /* Route clearance, modules KSWRC D2A (06/12/2025) and D2C (13/09/2025).
-     "N" in a class column means NO PUBLISHED CLEARANCE - the General Notes
-     allow separate authorisation - so for those the wording says "no
-     clearance", never "prohibited". The 377 at Dover is the exception: its
-     cells are not N but a clearance hedged with explicit "Prohibited" notes,
-     which is a stronger statement, so that message says what the table says
-     rather than borrowing the N wording.
-     Key: "<class>|<destination or section>". */
-  const SA_NO_CLEARANCE = {
-    "377|DVP": { line: 24894, msg: "a Class 377 has no clean way in and out of" +
-      " Dover Priory - off the Chatham only the 377/1 and 377/5 are cleared at" +
-      " all, and both are barred through Priory Tunnel on the Up and south of" +
-      " the station; the Folkestone approach is prohibited at Martello and" +
-      " Abbotscliffe tunnels and Archcliffe Jn. The reports do not carry the" +
-      " subclass, so check which 377 this is" },
-    "707|DVP": { line: 26094, msg: "no route clearance for a Class 707 on" +
-      " either approach to Dover Priory" },
-    "707|SSS": { line: 26091, msg: "no route clearance for a Class 707 to" +
-      " Sheerness-on-Sea" },
-    "707|MDW": { line: 26101, msg: "no route clearance for a Class 707 to" +
-      " Maidstone West" },
-    "707|TBW": { line: 26097, msg: "no route clearance for a Class 707 to" +
-      " Tunbridge Wells" },
-    "707|HGS": { line: 26100, msg: "no route clearance for a Class 707 to" +
-      " Hastings" },
-    "707|RAM": { line: 26014, msg: "no route clearance for a Class 707 beyond" +
-      " Ramsgate station" },
-  };
-  // A lone 2-car unit in passenger service may not work into Cannon Street
-  // (SO130 Cannon Street, line 16684). ECS is not caught.
-  const SA_LONE_2CAR_DEST = { CST: { line: 16684,
-    msg: "Cannon Street will not take a lone 2-car unit in passenger service" } };
-
-  const MINOR_SPUR = new Set(["HASTPSD", "BELNGMS", "STLNCET", "GLNGMUS"]);
+     The Sevenoaks siding has no line here on purpose: no weekend print seen
+     so far calls at it, so nothing says what those documents spell it, and
+     a guessed spelling would sit in a lookup table reading like a fact. Add
+     it the day a print shows it. */
+  /* Plum Sdg is the Plumstead sidings above, under the prints' own spelling
+     (seen in the Week 27 prints, where every call at it is a start of day). */
+  const MINOR_SPUR_PRINTS = new Set(["Gill US", "Hast Pk S", "Bell Sd", "Sidcup Sd",
+                                     "Plum Sdg"]);
   /* Sections that share one berthing area. A unit still on a berth at 20 00
      has ended its day there whatever a late working does with it afterwards -
      but only while it stays in the area: a unit shut in the St Leonards shed
@@ -478,6 +746,41 @@ const SIDING_CLASS_RE = new RegExp(
       cbeVia: "DOVER PRIORY",
     },
   };
+
+  /* ==== the same destination by two routes ================================
+     Dover and Ramsgate both reach Victoria two ways, and the route decides
+     two things the sheet has to get right: what the destination cell says,
+     and - at Dover Priory - which end of the train leads. Neither export
+     lists the intermediate calls on those legs, so the route has to be read
+     off the headcode, which carries it: a 2C runs via Ashford and the
+     Maidstone East line, everything else goes round by Faversham.
+
+     Read off the SUN 16/08 prints, where the two routes are plainly
+     different journeys - Dover to Victoria is 88 miles in 116 minutes as
+     2C22 and 78 miles in 148 as 2K64/2K66/2K70, and Ramsgate's 2C20 / 2C24 /
+     2C28 / 2C32 sit against 1P20 / 1P22 / 1P26 / 1P30 the same way. A 2C
+     leaves Dover towards Folkestone, so the Folkestone end leads; the
+     Faversham services leave the other way and keep the CBE end in front,
+     which is what the plain destination rules above already say.
+
+     `via` is what the notes column adds - "Via AFK", beside the end
+     marker. It does NOT go against the time: column A reads "HH MM DDD" in
+     every real book and never more, the longest value in any of them being
+     nine characters, so "08 28 VIC Via AFK" widened the column for the
+     whole page. `lead` names
+     which end of END_MARKERS leads, and beats the destination sets when it
+     is given. A section with no rule here behaves exactly as before.     */
+  const ROUTE_BY_HC = {
+    "DOVER PRIORY": [{ dest: "VIC", hc: /^2C/, via: "AFK", lead: "fke" }],
+    "RAMSGATE": [{ dest: "VIC", hc: /^2C/, via: "AFK" }],
+  };
+  function routeRule(sec, dest, hc) {
+    const list = ROUTE_BY_HC[sec];
+    if (!list || !dest || !hc) return null;
+    for (const r of list)
+      if (r.dest === dest && r.hc.test(hc)) return r;
+    return null;
+  }
 
 /* ==== weekend prints knowledge (ex SheetsEngine) ==== */
 const DEST_CODE = {
@@ -526,6 +829,132 @@ const NOTE_FROM_BERTH = {
  "Dart USd":"UPS","Dart DSd":"DN",
  "Ash Up Sd":"Up Sidings","Ashfd EBS":"East Sidings",
 };
+/* Plain English for the codes the prints use. The prints have nine
+   characters for a place, so one station arrives as several codes -
+   Ashford as five, Ramsgate as nine - and they read as duplication until
+   they are spelt out.
+
+   These are NOT invented. Every one is the long name Genius itself uses,
+   from BERTH_SHEETS at the top of this file: "RAMSGATE E.M.U.D" is the
+   Ram Depot of the prints, "ST. LEONARDS W.M. C.S.D" is St L Shed, and so
+   on. Written here in running case because these are read in sentences
+   rather than shouted as headings.
+
+   The naming conventions the two vocabularies share:
+     - a code ending in a NUMBER is a SIGNAL, not a road: Dover621 is
+       Dover signal YE 621, RM EK4985 is Ramsgate signal EK4985. A unit
+       stands at one while it shunts and is not berthed there, which is
+       why they are all in NON_BERTH_VISIT above.
+     - "Dep"/"EMUD"/"CSD"/"TRSMD" is the depot proper; "Sd"/"Sdg"/"CHS" a
+       siding; "Hs"/"ShNk" a headshunt or shunt neck; "Bk Rd"/"WRd" a
+       named road; "TB"/"TR" a turnback or train road.
+
+   A code with no entry is still not guessed at: it is shown as its
+   station plus the raw code and reported as unnamed, because an invented
+   road name would read as fact. */
+const PLACE_NAMES = {
+ /* --- Ramsgate --- */
+ "Ram":         "Ramsgate Platform",
+ "Ram Depot":   "Ramsgate EMU Depot",
+ "RM DRW":      "Ramsgate Depot Reception West",
+ "RamsNewSd":   "Ramsgate New Sidings",
+ "RMUSW":       "Ramsgate Up Siding West",
+ "RM EK4981":   "Ramsgate signal EK4981",
+ "RM EK4985":   "Ramsgate signal EK4985",
+ "RM EK5143":   "Ramsgate signal EK5143",
+ "RM EK5145":   "Ramsgate signal EK5145",
+ /* --- Ashford --- */
+ "Ashford I":   "Ashford International",
+ "Ashfrd DS":   "Ashford Down Sidings",
+ "AshfDYWRd":   "Ashford Down Washer Road",
+ "Ashfd EBS":   "Ashford East Berthing Sidings",
+ "Ash Up Sd":   "Ashford Up Sidings",
+ /* --- Dover Priory --- */
+ "Dover P":     "Dover Priory Platform",
+ "Dover PSd":   "Dover Priory Sidings",
+ "Dover621":    "Dover signal YE 621",
+ "Dover623":    "Dover signal YE 623",
+ /* --- Faversham --- */
+ "Fav":         "Faversham Platform",
+ "Fav Up Sd":   "Faversham Up Sidings",
+ "Fav Bk Rd":   "Faversham Back Road",
+ "FV EK4327":   "Faversham signal EK4327",
+ /* --- Gillingham --- */
+ "Gill":        "Gillingham Platform",
+ "Gill Dep":    "Gillingham EMU Depot",
+ "Gill ReRd":   "Gillingham Reception Road",
+ "Gill US":     "Gillingham Up Sidings",
+ /* --- Grove Park --- */
+ "G Pk Dep":    "Grove Park Carriage Servicing Depot",
+ "G Pk DnSd":   "Grove Park Down Carriage Holding Sidings",
+ "G Pk UpSd":   "Grove Park Up Carriage Holding Sidings",
+ "Gvpuphs":     "Grove Park Up Headshunt",
+ "GrPkDCtEE":   "Grove Park Depot Country End Extension",
+ /* --- Slade Green --- */
+ "S Gn":        "Slade Green Platform",
+ "S Gn Dep":    "Slade Green Traction & Rolling Stock Maintenance Depot",
+ "S Gn U Sd":   "Slade Green Up Carriage Holding Sidings",
+ "SldGrDEHs":   "Slade Green Depot East Headshunt",
+ /* --- Tonbridge and Tunbridge Wells --- */
+ "Ton DMS":     "Tonbridge DM Siding",
+ "TonbJubS":    "Tonbridge Jubilee Sidings",
+ "Tonbdg160":   "Tonbridge signal AD160",
+ "TunWellTB":   "Tunbridge Wells Turnback",
+ /* --- Hastings and West Marina --- */
+ "Hast Pk S":   "Hastings Park Sidings",
+ "Hast 70":     "Hastings signal 70",
+ "St L Shed":   "St Leonards West Marina Carriage Servicing Depot",
+ "St L ShNk":   "St Leonards Shunt Neck",
+ "Ore Up Sd":   "Ore Up Siding",
+ /* --- the rest --- */
+ "Dart USd":    "Dartford Up Sidings",
+ "Dart DSd":    "Dartford Down Sidings",
+ "Orp Dn Sd":   "Orpington Down Sidings",
+ "Folk E TR":   "Folkestone East Train Roads",
+ "Plum Sdg":    "Plumstead Carriage Holding Sidings",
+ "Bell Sd":     "Bellingham Siding",
+ "Strood625":   "Strood shunt signal",
+ "Strood630":   "Strood shunt signal NK1630",
+ "VictGroSh":   "Victoria Grosvenor Shed",
+ "Vic (E)":     "London Victoria, Eastern side",
+ /* --- stations the prints abbreviate past recognition --- */
+ "Ore":         "Ore",
+ "Broadstrs":   "Broadstairs",
+ "London Br":   "London Bridge",
+ "Lndon BrE":   "London Bridge, Eastern side",
+ "Grove Par":   "Grove Park",
+ "Beck Jn":     "Beckenham Junction",
+ "Folk C":      "Folkestone Central",
+ "Bell":        "Bellingham",
+ "Cray":        "Crayford",
+ "Lee":         "Lee",
+ "Minster":     "Minster",
+ "Sandwich":    "Sandwich",
+ /* --- somewhere a unit stands and then goes on, never berths --- */
+ "Folk E":      "Folkestone East",
+ "SevngtnLp":   "Sevington Loop",
+};
+
+/* Places a unit VISITS but is never berthed at: signals it draws up to,
+   headshunts and shunt necks it reverses in, turnbacks and loops it
+   stands in before going on somewhere else. The berthing sheets already
+   leave these out - NON_BERTH_VISIT above does it by the Genius long name
+   - and the fleet analysis has to leave them out of the same questions,
+   or a unit shunting reads as a unit stabled.
+
+   Same list, keyed by the code the prints use.                          */
+const NON_BERTH_PRINTS = new Set([
+ /* signals */
+ "Dover621", "Dover623", "FV EK4327", "Hast 70", "Strood625", "Strood630",
+ "Tonbdg160", "RM EK4981", "RM EK4985", "RM EK5143", "RM EK5145",
+ /* headshunts, shunt necks and depot extensions */
+ "St L ShNk", "Gvpuphs", "GrPkDCtEE", "SldGrDEHs", "RM DRW", "AshfDYWRd",
+ /* turnbacks and loops - stood in, then straight out again */
+ "TunWellTB", "SevngtnLp", "Ore Up Sd", "Redhill U",
+ /* Folkestone East: the shunting point beside the train roads, not a
+    station in its own right */
+ "Folk E",
+]);
 /* Sections with a station platform the unit may call at on its way out. The
    entry is timed off the platform when the unit runs through it, and off the
    first movement when it does not. */
@@ -609,40 +1038,48 @@ const HIGHSPEED = {
  "FAVERSHAM": MAINLINE["FAVERSHAM"],
  "RAMSGATE":  MAINLINE["RAMSGATE"],
 };
+/* The weekend books follow the same rulebook as the weekday ones, so their
+   profiles are the weekday profiles - not a second copy that can drift from
+   them. It had drifted: the weekend metro fleet list had lost 465/0, and
+   its headcode sections had gained Slade Green while the High Speed book
+   had none at all. The only weekday rule NOT carried over is the pinned
+   unit order (ORDER_FIX): those pins are keyed on weekday diagram numbers
+   and the weekend prints number their diagrams separately. */
 const PROFILES = [
- {tag:"", label:"375/376/377", road:"Mainline",
-  fleets:{"375/6":"4 375","375/9":"4 375-9","375/3":"3 375",
-          "377/5":"4 377","376/0":"5 376"},
-  sections:MAINLINE,
-  headcode_sections:new Set(["GILLINGHAM","GROVE PARK","VICTORIA"]),
-  first_dep:new Set(["GROVE PARK","SLADE GREEN"]),
-  ecs_only_ok:new Set(["WEST MARINA","GROVE PARK","SLADE GREEN"])},
- {tag:"465_466_707", label:"465/466/707", road:"Metro",
-  fleets:{"465/9":"4 465","466/0":"2 466","707/0":"5 707"},
-  sections:METRO,
-  headcode_sections:new Set(["GILLINGHAM","GROVE PARK","SLADE GREEN","VICTORIA"]),
-  // metro house rule: time every entry off the first move (see PROFILES_G)
-  first_dep_all:true,
-  first_dep:new Set(["GROVE PARK","SLADE GREEN"]),
-  ecs_only_ok:new Set(["GROVE PARK","SLADE GREEN"])},
- {tag:"395", label:"395", road:"High Speed",
-  fleets:{"395/0":"6 395"},
-  sections:HIGHSPEED,
-  headcode_sections:new Set(),
-  first_dep:new Set(),
-  ecs_only_ok:new Set()},
-];
+ {tag:"", label:"375/376/377", road:"Mainline", sections:MAINLINE},
+ {tag:"465_466_707", label:"465/466/707", road:"Metro", sections:METRO},
+ {tag:"395", label:"395", road:"High Speed", sections:HIGHSPEED},
+].map((p, i) => {
+  const g = PROFILES_G[i];
+  return {
+    tag: p.tag, label: p.label, road: p.road, sections: p.sections,
+    fleets: g.fleets,
+    headcode_sections: HEADCODE_SECTIONS,
+    pos_asc: g.posAsc, road_pos_asc: g.roadPosAsc,
+    /* Timed off the first move, the same as the weekday side. The weekend
+       High Speed road used to keep the platform departure because it was
+       still a BERTHING book and nobody had held one against a marked-up
+       copy; now it builds the operator's own 395 Allocations Sheet, which
+       is timed off the first move - so AZ601 is its 07+10 off the down
+       sidings as 5R09, not the 07.47 out of the platform as 2R09. */
+    first_dep: g.firstDep,
+    first_dep_all: !!g.firstDepAll,
+    ecs_only_ok: g.ecsOnlyOk,
+  };
+});
 
 return {
   DEST_TLC, BERTH_SHEETS, NON_BERTH_VISIT, SIDING_CLASS_RE,
-  MAIN_ORDER, METRO_ORDER, HS_ORDER, HEADCODE_SECTIONS, GP_ROAD,
+  MAIN_ORDER, METRO_ORDER, HS_ORDER, HEADCODE_SECTIONS, GP_ROAD, DEPOT_ROAD,
+  PRINT_ROAD,
   SIDING_NOTES, END_STYLE, DAY_SHEET,
   CODE2NAME, GROUP_EXTRA, STABLE_CODES, NAME_CODE, FIX_CODE,
-  PROFILES_G, MINOR_SPUR, BERTH_AREAS, END_MARKERS_GENIUS, ORDER_FIX,
-  SA_CLASS_RE, SA_BERTH_CLASS, SA_NO_12CAR, SA_NO_12CAR_DEST,
-  SA_NO_CLEARANCE, SA_LONE_2CAR_DEST,
+  PROFILES_G, MINOR_SPUR, MINOR_SPUR_NAMES, MINOR_SPUR_PRINTS, BERTH_AREAS, END_MARKERS_GENIUS, ORDER_FIX,
+  PLATFORM_TURN, TRAIN_TURNS, ORDER_FIX_UNTIL, WAITS_FOR_WORK,
+  ROUTE_BY_HC, routeRule,
   DEST_CODE, BERTH_CODE, NOTE_FROM_BERTH, PLATFORM, BASE_STABLING,
-  TRANSIT, STATION_TABLE, STATIONS, MANUAL_LOC, END_MARKERS_PRINTS,
+  TRANSIT, STATIONS, MANUAL_LOC, END_MARKERS_PRINTS,
+  PLACE_NAMES, NON_BERTH_PRINTS,
   PROFILES,
 };
 })();

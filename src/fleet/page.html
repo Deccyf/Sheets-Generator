@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagram analyser</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2324346E'/%3E%3Crect x='5' y='20' width='4' height='6' fill='%23F5C400'/%3E%3Crect x='12' y='14' width='4' height='12' fill='%239DACD9'/%3E%3Crect x='19' y='9' width='4' height='17' fill='%239DACD9'/%3E%3Crect x='26' y='5' width='3' height='21' fill='%23F5C400'/%3E%3C/svg%3E">
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <noscript><p style="border:2px solid #9B2226;padding:14px;font-family:var(--mono);
+    font-size:13px">Scripting is switched off in this browser, so the prints can't be
+    read. Switch it on, or open this file in Edge, Chrome or Firefox.</p></noscript>
+  <p id="oldbrowser" hidden style="border:2px solid #9B2226;padding:14px;
+    font-family:var(--mono);font-size:13px">This browser is too old to read the
+    prints. Right-click the file, choose Open with, and pick Edge, Chrome or
+    Firefox.</p>
+
+  <header class="mast">
+    <div class="mast-text">
+      <p class="eyebrow">Fleet &amp; depot · diagram prints</p>
+      <h1>Diagram analyser</h1>
+      <p class="lede">Maintenance planning&rsquo;s questions, answered from the
+        diagram prints: when each fleet gets home, where a unit stands long enough
+        to be worked on, which diagrams can carry a restricted unit, where units
+        come apart, and how far a unit runs in a year. Nothing leaves this
+        computer.</p>
+    </div>
+    <div class="lineup" id="lineup" aria-hidden="true"></div>
+    <div class="mast-meta">
+      <span class="ver">Version <b>{{VERSION}}</b> · {{RELEASED}}</span>
+    </div>
+  </header>
+
+  <details class="howto" id="howto">
+    <summary>How to use this page</summary>
+    <div class="howto-body">
+      <h2>What each tab answers</h2>
+      <p>Every fleet card has these tabs, answered for the book
+        picked above them. Each one has a <em>How this is worked out</em> fold
+        under its headline for the detail.</p>
+      <dl class="faq">
+        <dt>Arrivals home</dt>
+        <dd>Units whose diagram <em>ends</em> at the home depot, split into
+          before noon, the afternoon and evening, and after midnight. One that
+          calls in and goes out again is not counted.</dd>
+        <dt>Home before 8pm</dt>
+        <dd>Diagrams that end at the home depot between noon and 20:00 — the
+          units a late shift can start on — and when each goes out again.</dd>
+        <dt>Restricted units</dt>
+        <dd>A restricted unit may never run on its own, so it can only take a
+          diagram that is coupled on every leg. These are those diagrams, and
+          whether a unit on them can stay on that work night after night.</dd>
+        <dt>Days back to depot</dt>
+        <dd>For every place a unit can be left: how many days the diagrams take
+          to bring it home, and which diagrams do it.</dd>
+        <dt>Mileage</dt>
+        <dd>Miles per unit a day and a year, by sub-fleet, divided by the units
+          the depot owns. Always the whole week, whichever book is picked.</dd>
+        <dt>Attendable stands</dt>
+        <dd>Every place a unit stands still for two hours or more during the
+          day — long enough for somebody to get to it.</dd>
+        <dt>Cannot contain</dt>
+        <dd>Places a restricted unit cannot be worked from, because every
+          diagram out of there leaves it running alone at some point.</dd>
+        <dt>Together AM, apart PM</dt>
+        <dd>Units that go out coupled, are put away together, and only come
+          apart later — so neither is free until the afternoon.</dd>
+        <dt>Place codes</dt>
+        <dd>What each nine-character place code in the prints means.</dd>
+      </dl>
+
+      <h2>If something looks wrong</h2>
+      <dl class="faq">
+        <dt>A fleet has no card</dt>
+        <dd>None of the prints dropped has a diagram for that fleet. Check all
+          four books were dropped — it may be in the one that was left out.</dd>
+        <dt>“The plan needs more units than the fleet owns”</dt>
+        <dd>Either the units owned is set too low, or the prints give more than
+          one sub-fleet the same label. Both are set under Fleets &amp;
+          depots.</dd>
+        <dt>A place shows as a raw code</dt>
+        <dd>The tool has no name for it yet, so it is shown as it is in the
+          prints rather than guessed at. The <em>Place codes</em> tab lists every
+          one still without a name.</dd>
+      </dl>
+    </div>
+  </details>
+
+  <section class="platform">
+    <p class="whatfor-lead"><strong>What the diagram prints mean for looking
+      after the fleet.</strong> Each fleet gets a card that answers maintenance
+      planning&rsquo;s questions, one tab per question.</p>
+    <ul class="whatfor needs">
+      <li><b>1 · The prints</b> Drop the whole set together: the Mon&ndash;Thu
+        book (FSX) and the Friday, Saturday and Sunday ones. Each covers days the
+        others don&rsquo;t, and the answers are worked out across the whole week.</li>
+      <li><b>2 · The fleets</b> Check the units owned under <strong>Fleets &amp;
+        depots</strong>. The prints can&rsquo;t show a spare unit, and every
+        miles-per-unit figure is divided by it.</li>
+      <li><b>3 · The day</b> Pick Mon&ndash;Thu, Friday, Saturday or Sunday on
+        any card and every card follows. Mileage is always the whole week.</li>
+      <li><b>4 · What you get</b> A card per fleet. <strong>Save this
+        fleet</strong> puts its answers in a workbook, a tab per question;
+        <strong>Save every fleet</strong> puts them all in one.</li>
+    </ul>
+
+    <button type="button" class="berth" id="zone">
+      <span class="berth-inner">
+        <span class="buffer" aria-hidden="true"></span>
+        <span class="berth-txt">
+          <strong>Drop the diagram prints here</strong>
+          <span id="zonehint">All four books at once · .doc or .docx straight
+            off the planning system · or click to choose</span>
+        </span>
+      </span>
+    </button>
+    <input type="file" id="file" multiple hidden
+           accept=".doc,.docx,.txt,.csv,application/msword">
+
+    <div class="board">
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <div class="board-acts" id="allbar" hidden>
+        <button type="button" class="btn" id="saveall">Save every fleet</button>
+        <button type="button" class="btn ghost" id="startover">Start over</button>
+      </div>
+    </div>
+
+    <details id="setup" class="setup" hidden>
+      <summary><b>Fleets &amp; depots</b> — units owned, home depot, and where
+        each fleet can be repaired</summary>
+      <p class="secn">The prints don&rsquo;t say any of this, so it is set here.
+        It is remembered on this computer, and the cards redraw as soon as you
+        change something.</p>
+      <p class="secn"><b>Units owned</b> matters most: a unit spare all week never
+        appears in the prints, and every miles-per-unit figure is divided by it.
+        The defaults are the depot&rsquo;s own figures, under the labels the
+        prints use — <code>375/6</code> covers the whole 375/6/7/8 group, and
+        <code>465/9</code> covers every 465.</p>
+      <div id="depots" class="depots"></div>
+      <p class="secn"><button type="button" class="btn ghost tight" id="resetcfg">Put
+        everything here back to the defaults</button></p>
+    </details>
+  </section>
+
+  <section id="out" hidden>
+    <div id="roads" class="roads"></div>
+  </section>
+
+  <footer>
+    <p class="small">Reads the diagram prints only — the Word documents the plan is
+      published as. Everything is worked out on this page: no file is uploaded and
+      nothing is sent anywhere.</p>
+    <p class="small">Version <b>{{VERSION}}</b> &middot; {{RELEASED}}</p>
+  </footer>
+</div>
+{{SCRIPTS}}
+</body>
+</html>

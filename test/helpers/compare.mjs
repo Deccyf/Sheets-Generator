@@ -32,7 +32,13 @@ export function norm(v) {
    the fields the house format cares about, skipping merge-slave cells.
    The bytes may come from either sandbox realm, so they are copied into the
    reader's realm first — JSZip type-sniffs with instanceof. */
-export async function normalizeWorkbook(readerCtx, bytes) {
+/* opts.rowsRelative renumbers rows by their position among the rows that
+   carry anything, so blank-row spacing drops out of the comparison and
+   everything else - order, content, fonts, borders, merges - still counts.
+   The weekday books now leave ONE blank row between sections where the
+   frozen build left two (the real books leave one), and that is the only
+   thing it is there to let through. */
+export async function normalizeWorkbook(readerCtx, bytes, opts) {
   const ExcelJS = readerCtx.ExcelJS;
   const mk = vm.runInContext("(n) => new Uint8Array(n)", readerCtx.__ctx);
   const local = mk(bytes.length);
@@ -54,7 +60,11 @@ export async function normalizeWorkbook(readerCtx, bytes) {
     const cells = [], heights = [];
     ws.eachRow({ includeEmpty: true }, (row, r) => {
       if (row.height !== undefined) heights.push([r, row.height]);
-      for (let c = 1; c <= 8; c++) {
+      /* Eight is a berthing sheet's width. The depot's own documents are
+         wider - the Metro book sixteen columns, the 395 sheet twenty - so a
+         caller reading one of those says how far to walk. */
+      const ncol = (opts && opts.ncol) || 8;
+      for (let c = 1; c <= ncol; c++) {
         if (covered.has(r + "," + c)) continue;
         const cell = row.getCell(c);
         const v = cell.value === null || cell.value === undefined ? "" : String(cell.value);
@@ -69,21 +79,39 @@ export async function normalizeWorkbook(readerCtx, bytes) {
           border: { top: side(b.top), bottom: side(b.bottom),
                     left: side(b.left), right: side(b.right) },
         };
-        // Skip cells that carry nothing at all — writers may or may not emit them.
+        /* Skip cells that carry nothing at all — writers may or may not emit
+           them. "Nothing" now includes the grid's own Calibri 11: a column
+           formatted Text for its whole length (the UNIT column, so a unit
+           number keeps its leading zero) gives every cell beneath the book a
+           style, and ExcelJS resolves the workbook's default font onto it.
+           That is the column's dress showing through an empty cell, not a
+           cell of its own — every cell either writer really puts down wears
+           one of the books' Arial faces. */
+        const bare = !f.name ||
+          (f.name === "Calibri" && f.size === 11 && !f.bold);
         if (v === "" && !rec.border.top && !rec.border.bottom && !rec.border.left &&
-            !rec.border.right && !f.name) continue;
+            !rec.border.right && bare) continue;
         cells.push([r, c, rec]);
       }
     });
+    let rowOf = r => r;
+    if (opts && opts.rowsRelative) {
+      const used = Array.from(new Set(cells.map(c => c[0]))).sort((a, b) => a - b);
+      const idx = new Map(used.map((r, i) => [r, i + 1]));
+      rowOf = r => idx.has(r) ? idx.get(r) : "blank";
+    }
     out.push({
       name: ws.name,
       pageSetup: { paperSize: (ws.pageSetup || {}).paperSize || null,
                    orientation: (ws.pageSetup || {}).orientation || null },
       widths: Array.from({ length: 8 }, (_, i) =>
         Math.round(((ws.getColumn(i + 1).width) || 0) * 100) / 100),
-      merges,
-      heights: heights.sort((a, b) => a[0] - b[0]),
-      cells: cells.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1])),
+      merges: merges.map(m => m.replace(/([A-Z]+)(\d+)/g,
+        (_, col, r) => col + rowOf(+r))).sort(),
+      heights: heights.sort((a, b) => a[0] - b[0])
+        .map(([r, h]) => [rowOf(r), h]).filter(([r]) => r !== "blank"),
+      cells: cells.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))
+        .map(([r, c, rec]) => [rowOf(r), c, rec]),
     });
   }
   return out;
