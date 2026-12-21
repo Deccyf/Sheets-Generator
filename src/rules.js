@@ -407,7 +407,11 @@ const SHEETS_RULES = (() => {
                  "A diagram that goes out a third time has two of those, and " +
                  "the column means a different one on each line: the lines " +
                  "before its last journey read the berth it is sitting on, " +
-                 "and the line for that journey reads where it finishes. A " +
+                 "and the line for that journey reads where it finishes. The " +
+                 "Victoria sidings are the exception: a unit waiting there for " +
+                 "a late train has not finished, so all its lines read where " +
+                 "that train leaves it (GT123/124, in at 20+36 and out for the " +
+                 "22 40 to Ramsgate: RE). A " +
                  "day's work that runs on past " + hhmm(env.dayRoll || 180) +
                  " the next morning still ends in the night, so it is P.M."],
         ["Unit", "The unit number where the report names one. Where it does " +

@@ -306,7 +306,10 @@ repeated here. The shape of it:
   off Faversham read GP (3.34.1). A berth the unit stands on into the night
   (`lateBerth`: it leaves after `PM_BREAK`) empties the AM column of the line
   before it whether or not the unit ends the day somewhere else — RM013 goes
-  out from Ramsgate depot to Herne Bay and back (3.34.4). And the AM/PM tests
+  out from Ramsgate depot to Herne Bay and back (3.34.4). It is the PM column
+  too, for every line before the last journey, except in the Victoria sidings
+  (`WAITS_FOR_WORK`): a unit that goes out from there to work again reads
+  where that work leaves it (3.37.1). And the AM/PM tests
   read a time as the reader rolled it (`dayT`), so a day's work that ends at
   27:05 ends in the night, not at 03:05 of a morning.
 - **The lines across the page.** The first break of `BREAK_GAP` (three

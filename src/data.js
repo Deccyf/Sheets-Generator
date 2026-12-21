@@ -379,6 +379,17 @@ const SIDING_CLASS_RE = new RegExp(
     },
   };
 
+  /* ---- where a late stand is not the end of the day ----
+     A unit still on its berth at 20 00 is shown finishing there, even when it
+     goes out to work once more: the 3-cars put away at Ramsgate depot before
+     the 22 42 and the 22 53 read RE on the depot's own sheets. Victoria is
+     different. GT123/124 on Saturday 19/12 go into the sidings at 20+36, wait
+     for the 22 40 to Ramsgate and finish in the depot there at 01+04, and the
+     depot changed their VIC by hand. Those sidings are where a unit waits
+     between trains. One name for each pipeline: the reports' code and the
+     prints' spelling. */
+  const WAITS_FOR_WORK = new Set(["VICTGCS", "VictGroSh"]);
+
   /* ---- counting the turns ----
      Position 1 leads as a formation leaves its berth, and every time the
      train changes ends after that it is the other way round. Every rule the
@@ -1056,7 +1067,7 @@ return {
   SIDING_NOTES, END_STYLE, DAY_SHEET,
   CODE2NAME, GROUP_EXTRA, STABLE_CODES, NAME_CODE, FIX_CODE,
   PROFILES_G, MINOR_SPUR, MINOR_SPUR_NAMES, MINOR_SPUR_PRINTS, BERTH_AREAS, END_MARKERS_GENIUS, ORDER_FIX,
-  PLATFORM_TURN, TRAIN_TURNS, ORDER_FIX_UNTIL,
+  PLATFORM_TURN, TRAIN_TURNS, ORDER_FIX_UNTIL, WAITS_FOR_WORK,
   ROUTE_BY_HC, routeRule,
   DEST_CODE, BERTH_CODE, NOTE_FROM_BERTH, PLATFORM, BASE_STABLING,
   TRANSIT, STATIONS, MANUAL_LOC, END_MARKERS_PRINTS,

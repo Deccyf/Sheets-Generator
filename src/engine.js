@@ -7,7 +7,7 @@
 "use strict";
 (function (root) {
 const { DEST_CODE, BERTH_CODE, NOTE_FROM_BERTH, PLATFORM, BASE_STABLING,
-        TRANSIT, STATIONS, MANUAL_LOC, MINOR_SPUR_PRINTS,
+        TRANSIT, STATIONS, MANUAL_LOC, MINOR_SPUR_PRINTS, WAITS_FOR_WORK,
         routeRule } = SHEETS_DATA;
 const END_MARKERS = SHEETS_DATA.END_MARKERS_PRINTS;
 const PROFILES = SHEETS_DATA.PROFILES;
@@ -93,18 +93,25 @@ function looksLikeStabling(loc){ return SIDING_WORD.test(loc.trim()); }
    a Ramsgate unit, and one shut in St Leonards shed and shunted out to Hastings
    is a shed unit. A unit that leaves its berth in the afternoon has not
    finished, so it is recorded wherever it really ends up. The entry that comes
-   off the berth itself is the exception - see below. */
-function finalBerth(stops, stints){
+   off the berth itself is the exception - see below. Victoria's sidings are
+   another (WAITS_FOR_WORK): a unit waiting there for a late train has not
+   finished. `late` says the last berth is the evening's whichever way that
+   goes, and `works` that the unit carries passengers after it. */
+function finalBerth(stops, stints, rows){
   const last = stops[stops.length - 1].loc;
-  if (!stints.length) return {loc: last, insteadOf: null};
+  if (!stints.length) return {loc: last, insteadOf: null, late: false, works: false};
   const bs = stops[stints[stints.length - 1][0]];
   /* In before the cutoff, it is the morning's berth and not the night's: a
      unit put away at Victoria at 09 20 and out again at 22 00 finishes where
      that last working leaves it, not at Victoria. */
   if (bs.loc !== last && bs.dep !== null && sortkey(bs.dep) >= PM_BREAK &&
-      (bs.arr === null || bs.arr === undefined || sortkey(bs.arr) >= AM_CUTOFF))
-    return {loc: bs.loc, insteadOf: last};
-  return {loc: last, insteadOf: null};
+      (bs.arr === null || bs.arr === undefined || sortkey(bs.arr) >= AM_CUTOFF)){
+    const works = rows.slice(bs.dep_idx).some(r => r.dep && /^[12]/.test(r.hc || ""));
+    return works && WAITS_FOR_WORK.has(bs.loc)
+      ? {loc: last, insteadOf: null, late: true, works}
+      : {loc: bs.loc, insteadOf: last, late: true, works};
+  }
+  return {loc: last, insteadOf: null, late: false, works: false};
 }
 function legLocs(rows, exitIdx){
   const hc = rows[exitIdx].hc, out = [];
@@ -513,11 +520,12 @@ function generate(diags, prof, stabling, warn){
       // E answers "where does it end up after this entry". An entry that comes
       // off the last berth ends wherever the diagram ends; an earlier entry
       // ends at that berth, not at the platform the empty move leaves it on.
-      const fb = finalBerth(stops, stints);
+      const fb = finalBerth(stops, stints, rows);
       const final = later.length ? fb.loc : stops[stops.length-1].loc;
       if (fb.insteadOf && later.length)
-        warn.push(["complex", code + num + " runs empty from " + fb.loc + " to " +
-                   fb.insteadOf + " at the end of the day — earlier entries show it " +
+        warn.push(["complex", code + num + (fb.works ? " goes out to work again from " +
+                   fb.loc + " and finishes at " : " runs empty from " + fb.loc + " to ") +
+                   fb.insteadOf + (fb.works ? "" : " at the end of the day") + " — earlier entries show it " +
                    "finishing at " + fb.loc, null, ""]);
       const fcode = codeFor(final, BERTH_CODE, warn, code + num);
       let Dv, Ev;
@@ -530,9 +538,9 @@ function generate(diags, prof, stabling, warn){
         Dv = (loc2sec[later[0]] !== undefined)
              ? codeFor(later[0], BERTH_CODE, warn, code + num) : "";
         Ev = fcode;
-        // If E has been collapsed back to the last berth and D points at that
-        // same berthing, it is one berth, so print it once.
-        if (fb.insteadOf && si + 1 === stints.length - 1) Dv = "";
+        // The evening's berth is not the morning's: D stays empty for it,
+        // whether E reads that berth or where a late working leaves the unit.
+        if (fb.late && si + 1 === stints.length - 1) Dv = "";
       }
       const [a,b] = stints[si];
       const i0 = stops[a].i0, nxtI = stops[b].i1;

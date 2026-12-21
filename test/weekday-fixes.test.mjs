@@ -737,13 +737,26 @@ test("a unit into Victoria for the morning and out again late finishes where the
   const u = sec => (secs.get(sec) || []).map(e => (e.units[0].am || "-") + "/" + (e.units[0].pm || "-")).join();
   assert.equal(u("RAMSGATE"), "VIC/FAV", "AM Victoria, PM Faversham");
   assert.equal(u("VICTORIA"), "-/FAV");
-  // in for the evening, it is the night's berth as before (RM301 at Ramsgate)
-  const eve = [{ code: "RM045", pos: 1, stops: [
-    st5("RAMSGTE", "", "06:20", "1P20"), st5("VICTRIE", "18:40", "18:55", "5P20"),
-    st5("VICTGCS", "19:20", "21:50", "5S90", "#"), st5("VICTRIE", "21:56", "22:10", "2S90"),
-    st5("FAVRSHM", "23:40", "23:45", "5S90"), st5("FAVRUPS", "23:48", "", "")] }];
-  const e = await built5(eve), s2 = e.secsByDay[Object.keys(e.labels)[0]];
-  assert.equal(s2.get("RAMSGATE")[0].units[0].pm, "VIC");
+});
+
+test("a unit waiting at Victoria in the evening for a late train finishes where the train leaves it", async () => {
+  /* GT123/124 on Saturday 19/12: into the sidings at 20+36, out at 22+17 for
+     the 22 40 to Ramsgate, and the depot changed the VIC by hand. */
+  const night = async stops => {
+    const r = await built5([{ code: "RM045", pos: 1, stops }]);
+    const u = r.secsByDay[Object.keys(r.labels)[0]].get("DOVER PRIORY")[0].units[0];
+    return (u.am || "-") + "/" + (u.pm || "-");
+  };
+  const toVic = [st5("DOVERP", "", "06:20", "1P20"), st5("VICTRIE", "20:20", "20:28", "5P20")];
+  const home = [st5("RAMSGTE", "00:40", "00:50", "5S90"), st5("RAMSGTD", "01:04", "", "")];
+  assert.equal(await night([...toVic, st5("VICTGCS", "20:36", "22:17", "5S68", "#"),
+    st5("VICTRIE", "22:23", "22:40", "1S68"), ...home]), "-/RE",
+    "it works the 22 40, so the night is Ramsgate's, and VIC is not its morning berth either");
+  // Ramsgate depot is not Victoria: RM301 stands there from 20 32, works the
+  // 22 42 to Gillingham, and the depot's own sheets read RE
+  assert.equal(await night([st5("DOVERP", "", "06:20", "1P20"), st5("RAMSGTE", "20:20", "20:25", "5P20"),
+    st5("RAMSGTD", "20:32", "22:20", "5U80", "#"), st5("RAMSGTE", "22:30", "22:42", "2U80"),
+    st5("GLNGHMK", "00:20", "00:25", "5U80"), st5("GLNGDEP", "00:30", "", "")]), "-/RE");
 });
 
 test("a Summary without diagram sections: the afternoon is worked out from the morning, or named", async () => {

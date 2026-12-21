@@ -531,6 +531,14 @@ at Ramsgate depot at 22 17, runs to Herne Bay and back after midnight and
 finishes there at 03 05: its rows read RE in E, not D. A day's work that runs
 on past 03:00 the next morning still ends in the night, so it reads PM.
 
+**A late train out of Victoria.** The Victoria sidings are where a unit waits
+for its next train, not where it finishes. GT123 and GT124 on Saturday 19/12
+went in at 20+36 and came out for the 22 40 to Ramsgate, so every one of
+their lines reads RE. Anywhere else, a unit still on its berth at 20 00 is
+shown finishing there, even if it goes out once more: RM301 at Ramsgate depot
+reads RE until its last journey, and only the line for that journey says
+where it ends up.
+
 **SPLITS** means the units on this departure part company during the day.
 **SPLITS PM** means they only part in the evening — the AM and PM columns
 tell you who ends up where.

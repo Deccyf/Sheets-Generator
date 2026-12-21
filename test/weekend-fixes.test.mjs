@@ -912,5 +912,35 @@ test("a weekend unit into Victoria for the morning and out again late finishes w
     return [4, 5].map(c => { const x = Array.from(page.cells).find(y => y.r === row && y.c === c); return x ? String(x.v) : ""; }).join("/");
   };
   assert.equal(pm(["08:40", "08:55", "09:20"]), "VIC/DVP", "AM Victoria, PM Dover");
-  assert.equal(pm(["18:40", "18:55", "19:20"]).split("/")[1], "VIC", "in for the evening it is the night's berth");
+  assert.equal(pm(["18:40", "18:55", "19:20"]), "/DVP",
+    "in for the evening and out again to work: Dover too, and VIC is not its morning berth");
+});
+
+test("waiting at Victoria for a late train is not finishing there; at Ramsgate depot, or run out empty, it is", () => {
+  /* GT123/124 on Saturday 19/12: in at 20+36, out at 22+17 for the 22 40 to
+     Ramsgate, in the depot there at 01+04. The depot changed the VIC by hand.
+     The same prints put a unit away at Ramsgate depot at 21+03 and send it
+     out again to Gillingham, and nobody has questioned that RE. */
+  const night = lines => {
+    const res = run([docx(["Diagram:\tGT\t123\tSat", "Fleet:\t375/6", "From:\t19/12/2026",
+      "\t\tDover P\t\t06:20\t1P20\t\t\t", ...lines], "prints.docx")]);
+    const cells = Array.from(pagesOf(res.books.find(b => b.road === "Mainline"))[0].cells);
+    const row = cells.find(c => /^06.20 /.test(String(c.v))).r;
+    const at = c => String((cells.find(x => x.r === row && x.c === c) || { v: "" }).v || "");
+    return { cols: at(4) + "/" + at(5), said: reviewLines(res).filter(l => /GT123/.test(l)).join(" | ") };
+  };
+  const works = night(["\t\tVic (E)\t20:20\t20:28\t5P20\t\t\t", "\t\tVictGroSh\t20:36\t22:17\t5S68\t#\t\t",
+    "\t\tVic (E)\t22:23\t22:40\t1S68\t\t\t", "\t\tRam\t00:40\t00:50\t5S68\t\t\t",
+    "\t\tRam Depot\t01:04\t\t\t#\t\t"]);
+  assert.equal(works.cols, "/RE");
+  assert.doesNotMatch(works.said, /finishing at VictGroSh/);
+  const empty = night(["\t\tVic (E)\t20:20\t20:28\t5P20\t\t\t", "\t\tVictGroSh\t20:36\t22:17\t5S68\t#\t\t",
+    "\t\tRam Depot\t00:40\t\t\t#\t\t"]);
+  assert.equal(empty.cols, "/VIC");
+  assert.match(empty.said, /GT123 runs empty from VictGroSh to Ram Depot at the end of the day/);
+  const ram = night(["\t\tRam\t20:50\t20:55\t5P20\t\t\t", "\t\tRam Depot\t21:03\t22:45\t5U80\t#\t\t",
+    "\t\tRam\t22:50\t23:00\t2U80\t\t\t", "\t\tVic (E)\t00:50\t00:55\t5U80\t\t\t",
+    "\t\tVictGroSh\t01:00\t\t\t#\t\t"]);
+  assert.equal(ram.cols, "/RE");
+  assert.match(ram.said, /GT123 goes out to work again from Ram Depot and finishes at VictGroSh — earlier entries show it finishing at Ram Depot/);
 });

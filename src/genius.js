@@ -7,7 +7,7 @@
 const GENIUS = (() => {
   const { CODE2NAME, GROUP_EXTRA, STABLE_CODES, NAME_CODE, FIX_CODE,
           MINOR_SPUR, BERTH_AREAS, PROFILES_G, ORDER_FIX, ORDER_FIX_UNTIL,
-          PLATFORM_TURN, TRAIN_TURNS,
+          PLATFORM_TURN, TRAIN_TURNS, WAITS_FOR_WORK,
           routeRule } = SHEETS_DATA;
   const END_MARKERS = SHEETS_DATA.END_MARKERS_GENIUS;
   /* sorted diagram list -> the places an order was written down for it.
@@ -832,7 +832,10 @@ const GENIUS = (() => {
         const lateBerth = !!stints.length &&
           lb.dep !== null && dayT(lb.dep) >= PM_BREAK &&
           (lb.arr === null || dayT(lb.arr) >= AM_CUTOFF);
-        const lateMove = lateBerth &&
+        // waiting in Victoria's sidings for a late train is not finishing there
+        const waiting = worksAfter && WAITS_FOR_WORK.has(lb.code) &&
+          !sameArea(areaOf(lb), areaOf(lastStop));
+        const lateMove = lateBerth && !waiting &&
           (worksAfter || sameArea(areaOf(lb), areaOf(lastStop)) ||
            !isStabling(lastStop));
         /* A diagram that goes out a THIRD time has two PM berths, and the

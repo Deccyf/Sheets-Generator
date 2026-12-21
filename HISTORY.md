@@ -4,6 +4,34 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.1 — 21 December 2026 — "VIC finishes", the real case
+
+3.37.0 fixed a shape guessed from the colleague's description: into Victoria
+in the morning and out again after 20 00. The Friday 18/12 reports and the
+19-20/12 prints arrived afterwards and no unit in them does that. What they
+do have is GT123/124 on Saturday 19/12: into the Victoria sidings at 20+36,
+out at 22+17 for the 22 40 to Ramsgate, in the depot there at 01+04. Their
+Ramsgate 06 53 line read VIC and now reads RE, like their Victoria 22 40 line.
+
+**Why Victoria only.** A unit on its berth at 20 00 is shown finishing there
+even when it works again. The depot's own sheets agree at Ramsgate depot
+(RM301 before the 22 42 to Gillingham: RE), so the rule stays, and the
+Victoria sidings are named as the exception (`WAITS_FOR_WORK`) in both
+engines. It needs a passenger working after the berth: a unit run out of
+there empty still reads VIC. The test 3.37.0 added for a unit in at 19 20
+said VIC, which was the fault written down as a rule; it is turned round.
+
+**Review list.** The weekend line about a late move said "runs empty" even
+when the unit goes out in service. It now says "goes out to work again".
+
+Checked against 3.37.0 on four real days (15/12, 18/12, 19/12 with its
+re-issue, 20/12): GT123/124's two cells are the only ones that change.
+
+**3.37.0 on the Friday reports.** RM301 is Position 1 and RM901 Position 2 on
+the Dover train, so 901 is the rear unit, as the depot said. With the section
+rows taken out of Friday's Summary, wrong orders fall from 19 to 6 and all 6
+are named on the Review tab. That is a day the method was not built on.
+
 ## 3.37.0 — 21 December 2026 — the first week of the new timetable, put right
 
 From the depot's marked-up sheets for 14-18/12 and the 15/12 reports.
