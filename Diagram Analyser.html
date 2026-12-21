@@ -1562,6 +1562,14 @@ const SIDING_CLASS_RE = new RegExp(
          way. West Marina's shunt neck is not here because every departure
          uses it, and that section's highest-first already allows for it. */
       neckTurn: new Set(["GRVPUHS"]),
+      /* A unit put away here for the evening is shown finishing here until it
+         goes, even when all it does next is run home empty. The 23+10 takes
+         three 375/9s from Ramsgate depot to Ashford every night (904/905/916,
+         901/911/912 on a Friday), in by 20 34 at the latest: the depot wants
+         RE on every line before it, and AFK on the 23+10's own. Everywhere
+         else an empty run out of the area is the unit going home. The High
+         Speed units that do the same at 22+25 are not in this book. */
+      heldTill: new Set(["RAMSGTD"]),
       // Tonbridge and Faversham look like first-departure sections in the
       // book - it times them off the berth, not the platform a minute later
       // - but firstDep is the wrong tool: it takes the first move of the

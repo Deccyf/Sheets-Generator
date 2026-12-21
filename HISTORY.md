@@ -4,6 +4,24 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.2 — 21 December 2026 — RE until the 23+10, then AFK
+
+Friday's corrected sheet had RE for RM901, 911 and 912 on the Grove Park
+15+55 and 16+25, where the tool said AFK. They are in Ramsgate depot by 20 34
+and run empty to Ashford on the 23+10. An empty run out of the area has been
+read as the unit going home since the hand-written 18/08 book (GT103/104 to
+Folkestone, SG810 to Slade Green). The depot's ruling is that Ramsgate depot
+is different: RE on the lines before it, AFK on the 23+10's own line.
+
+It is a property of the mainline book (`heldTill`), not of the three diagrams.
+Monday to Thursday the same train takes 904, 905 and 916, so their lines
+change too. The weekend books already read this way, and the High Speed sheet,
+whose units make the same move at 22+25, is left alone.
+
+Against 3.37.1: six cells change on 15/12 (904/905 on the 05 42 and the
+16 00, 916 on the 06 20 and the 11 42) and six on 18/12 (901 on the 05 22 and
+the 15+55, 911/912 on the 06+20 and the 16+25), all from AFK to RE.
+
 ## 3.37.1 — 21 December 2026 — "VIC finishes", the real case
 
 3.37.0 fixed a shape guessed from the colleague's description: into Victoria

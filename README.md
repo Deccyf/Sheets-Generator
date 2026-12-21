@@ -309,7 +309,9 @@ repeated here. The shape of it:
   out from Ramsgate depot to Herne Bay and back (3.34.4). It is the PM column
   too, for every line before the last journey, except in the Victoria sidings
   (`WAITS_FOR_WORK`): a unit that goes out from there to work again reads
-  where that work leaves it (3.37.1). And the AM/PM tests
+  where that work leaves it (3.37.1). On a weekday, a unit that leaves its late
+  berth empty for another place it can stable reads that place instead, unless
+  the berth is Ramsgate depot (`heldTill`, 3.37.2). And the AM/PM tests
   read a time as the reader rolled it (`dayT`), so a day's work that ends at
   27:05 ends in the night, not at 03:05 of a morning.
 - **The lines across the page.** The first break of `BREAK_GAP` (three

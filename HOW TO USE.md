@@ -539,6 +539,12 @@ shown finishing there, even if it goes out once more: RM301 at Ramsgate depot
 reads RE until its last journey, and only the line for that journey says
 where it ends up.
 
+**The 23+10 from Ramsgate to Ashford.** Its units are in Ramsgate depot by
+20 34, so every line before it reads RE, on whichever sheet, and the 23+10
+itself reads AFK. A unit that leaves any other depot empty at the end of a
+weekday, for somewhere else it can stable, is on its way home, and all its
+lines read where it is going.
+
 **SPLITS** means the units on this departure part company during the day.
 **SPLITS PM** means they only part in the evening — the AM and PM columns
 tell you who ends up where.

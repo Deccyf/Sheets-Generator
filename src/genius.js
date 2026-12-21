@@ -807,7 +807,8 @@ const GENIUS = (() => {
            Hastings: XSE); an empty run out of the area to somewhere it can
            stable is the unit going home, and the sheets follow it there
            (GT103/104, Ashford East to Folkestone: FKE; SG810, Dartford to
-           Slade Green: SG). The "can stable" clause is what keeps a terminal
+           Slade Green: SG) - except from Ramsgate depot, which the depot
+           settled in December (RM901, out empty to Ashford at 23+10: RE). The "can stable" clause is what keeps a terminal
            platform from becoming a berth: 465s whose day ends at Cannon
            Street or Charing Cross still read their sidings. */
         /* Two questions, and they are not the same one. lateBerth asks
@@ -837,7 +838,9 @@ const GENIUS = (() => {
           !sameArea(areaOf(lb), areaOf(lastStop));
         const lateMove = lateBerth && !waiting &&
           (worksAfter || sameArea(areaOf(lb), areaOf(lastStop)) ||
-           !isStabling(lastStop));
+           !isStabling(lastStop) ||
+           // ...or it is Ramsgate depot, however the unit leaves (heldTill)
+           !!(prof.heldTill && prof.heldTill.has(lb.code)));
         /* A diagram that goes out a THIRD time has two PM berths, and the
            column means a different one on each row. 375/3 diagram 301 works
            out of Grove Park, stands at Ramsgate from 20 34, then goes out

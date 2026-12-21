@@ -407,7 +407,9 @@ const SHEETS_RULES = (() => {
                  "A diagram that goes out a third time has two of those, and " +
                  "the column means a different one on each line: the lines " +
                  "before its last journey read the berth it is sitting on, " +
-                 "and the line for that journey reads where it finishes. The " +
+                 "and the line for that journey reads where it finishes (RM901, " +
+                 "in Ramsgate depot by 20 34 and out empty at 23+10: RE, then " +
+                 "AFK on the 23+10). The " +
                  "Victoria sidings are the exception: a unit waiting there for " +
                  "a late train has not finished, so all its lines read where " +
                  "that train leaves it (GT123/124, in at 20+36 and out for the " +

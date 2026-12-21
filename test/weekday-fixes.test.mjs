@@ -759,6 +759,27 @@ test("a unit waiting at Victoria in the evening for a late train finishes where 
     st5("GLNGHMK", "00:20", "00:25", "5U80"), st5("GLNGDEP", "00:30", "", "")]), "-/RE");
 });
 
+test("put away at Ramsgate depot and run home empty: RE until it goes, AFK on that line", async () => {
+  /* RM901 on Friday 18/12: off Grove Park at 15+55, in Ramsgate depot from
+     20 34, out empty to Ashford on the 23+10. The depot's ruling: RE on the
+     Grove Park sheet, AFK on the Ramsgate one. */
+  const day = async (depot, home) => {
+    const r = await built5([{ code: "RM901", pos: 1, stops: [
+      st5("GRVPKUS", "", "15:55", "5F85"), st5("CANONST", "16:25", "16:40", "1R85"),
+      st5("RAMSGTE", "19:00", "20:25", "5R85"), st5(depot, "20:34", "23:10", "5W54", "#"),
+      st5("ASHFDYW", "23:48", "23:50", "5W54"), st5(home, "23:59", "", "")] }]);
+    const secs = r.secsByDay[Object.keys(r.labels)[0]];
+    return [...secs].flatMap(([sec, list]) => list.map(e =>
+      sec + " " + (e.units[0].am || "-") + "/" + (e.units[0].pm || "-")));
+  };
+  const ram = await day("RAMSGTD", "ASHFDNS");
+  assert.ok(ram.includes("GROVE PARK -/RE"), ram.join(", "));
+  assert.ok(ram.includes("RAMSGATE -/AFK"), ram.join(", "));
+  // anywhere else, an empty run out of the area is the unit going home
+  const east = await day("ASHFEBS", "FLKSETR");
+  assert.ok(east.includes("GROVE PARK -/FKE"), east.join(", "));
+});
+
 test("a Summary without diagram sections: the afternoon is worked out from the morning, or named", async () => {
   /* Wednesday 16/12 and Friday 18/12 were exported without "Show diagram
      sections", so every unit had its morning Position all day and most of

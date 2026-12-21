@@ -572,7 +572,7 @@
     </div>
     <div class="lineup" id="lineup" aria-hidden="true"></div>
     <div class="mast-meta">
-      <span class="ver">Version <b>3.37.1</b> · 21 December 2026</span>
+      <span class="ver">Version <b>3.37.2</b> · 21 December 2026</span>
     </div>
   </header>
 
@@ -1921,7 +1921,7 @@
       for themselves is named there, nothing is quietly guessed at.</p>
     <p class="smallprint">Everything runs inside this one file, in the
       browser, on this computer: no report, print or sheet leaves it, and it
-      works without an internet connection. Version 3.37.1
+      works without an internet connection. Version 3.37.2
       &middot; 21 December 2026. If something looks wrong, check you have the
       newest copy before reporting it — an old copy keeps working, and keeps
       its old mistakes.</p>
@@ -2572,6 +2572,14 @@ const SIDING_CLASS_RE = new RegExp(
          way. West Marina's shunt neck is not here because every departure
          uses it, and that section's highest-first already allows for it. */
       neckTurn: new Set(["GRVPUHS"]),
+      /* A unit put away here for the evening is shown finishing here until it
+         goes, even when all it does next is run home empty. The 23+10 takes
+         three 375/9s from Ramsgate depot to Ashford every night (904/905/916,
+         901/911/912 on a Friday), in by 20 34 at the latest: the depot wants
+         RE on every line before it, and AFK on the 23+10's own. Everywhere
+         else an empty run out of the area is the unit going home. The High
+         Speed units that do the same at 22+25 are not in this book. */
+      heldTill: new Set(["RAMSGTD"]),
       // Tonbridge and Faversham look like first-departure sections in the
       // book - it times them off the berth, not the platform a minute later
       // - but firstDep is the wrong tool: it takes the first move of the
@@ -3440,7 +3448,9 @@ const SHEETS_RULES = (() => {
                  "A diagram that goes out a third time has two of those, and " +
                  "the column means a different one on each line: the lines " +
                  "before its last journey read the berth it is sitting on, " +
-                 "and the line for that journey reads where it finishes. The " +
+                 "and the line for that journey reads where it finishes (RM901, " +
+                 "in Ramsgate depot by 20 34 and out empty at 23+10: RE, then " +
+                 "AFK on the 23+10). The " +
                  "Victoria sidings are the exception: a unit waiting there for " +
                  "a late train has not finished, so all its lines read where " +
                  "that train leaves it (GT123/124, in at 20+36 and out for the " +
@@ -9450,7 +9460,8 @@ const GENIUS = (() => {
            Hastings: XSE); an empty run out of the area to somewhere it can
            stable is the unit going home, and the sheets follow it there
            (GT103/104, Ashford East to Folkestone: FKE; SG810, Dartford to
-           Slade Green: SG). The "can stable" clause is what keeps a terminal
+           Slade Green: SG) - except from Ramsgate depot, which the depot
+           settled in December (RM901, out empty to Ashford at 23+10: RE). The "can stable" clause is what keeps a terminal
            platform from becoming a berth: 465s whose day ends at Cannon
            Street or Charing Cross still read their sidings. */
         /* Two questions, and they are not the same one. lateBerth asks
@@ -9480,7 +9491,9 @@ const GENIUS = (() => {
           !sameArea(areaOf(lb), areaOf(lastStop));
         const lateMove = lateBerth && !waiting &&
           (worksAfter || sameArea(areaOf(lb), areaOf(lastStop)) ||
-           !isStabling(lastStop));
+           !isStabling(lastStop) ||
+           // ...or it is Ramsgate depot, however the unit leaves (heldTill)
+           !!(prof.heldTill && prof.heldTill.has(lb.code)));
         /* A diagram that goes out a THIRD time has two PM berths, and the
            column means a different one on each row. 375/3 diagram 301 works
            out of Grove Park, stands at Ramsgate from 20 34, then goes out
