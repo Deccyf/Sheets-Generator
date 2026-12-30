@@ -454,7 +454,14 @@ const SHEETS_RULES = (() => {
         "An empty move that just repositions a unit onto another road in " +
         "the same place is a shunt, not a berthing, and is left off.",
         "An empty move that takes a unit to a different location IS " +
-        "printed, because that location's page needs to know it is coming.",
+        "printed, because that location's page needs to know it is coming. " +
+        "The 23+10 from Ramsgate depot to Ashford is one.",
+        "But only if the unit was put away where it leaves from. One that " +
+        "comes off a service, waits in a siding for less than " +
+        (env.berthStay || 65) + " minutes and goes home empty was never " +
+        "berthed there, whatever the report marks it: SG803/804 at Dartford " +
+        "before the 5D77. In a depot, a unit the report shows being put away " +
+        "counts however soon it leaves.",
         "A run out to a carriage washer and straight back to the road it " +
         "came from is not a berthing.",
         inBook("GROVE PARK")

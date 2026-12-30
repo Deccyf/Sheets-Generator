@@ -733,10 +733,11 @@ test("a pin that exists elsewhere but not here is named on the review list", asy
 
 /* ---- standing somewhere on the way to the depot is not a berthing ----
    SG810's real shape on 17/08: in service to Dartford, empty into the Down
-   Siding at 22:53, then empty on to Slade Green depot at 23:30. Nothing is
-   shunted at Dartford, so the unit was never put away there and the Dartford
-   page has no line to carry. Give the same stand a "#" and it IS a berthing,
-   which is the half of the rule that keeps it from eating real entries. */
+   Siding at 22:53, then empty on to Slade Green depot at 23:30. It was never
+   put away at Dartford, and the Dartford page has no line to carry. A "#" on
+   the same stand used to make it a berthing. The depot says not (SG803/804
+   before the 5D77 on 30/12, marked, 18 minutes): it is the length of the
+   stand that keeps the rule from eating real entries. */
 const PAUSE_SUM = ['"GENIUS","DIAGRAM SUMMARY REPORT","Page:","Page -1 of 1",,',
   '"Control:","SouthEastern Trains","Print Date:","August 16, 2026",',
   '"Diagram Summary for:"," 17/08/26","DIAGRAM","UNITS","FLEET","OFF",',
@@ -801,14 +802,19 @@ test("a stand with no shunt on the way to the depot is not printed", async () =>
     "Dartford gets no line for a unit that only paused there");
   const note = res.review.find(m => /DARTFORD/.test(m) && /Left off/.test(m));
   assert.ok(note, "and the Review tab says why: " + res.review.join(" | "));
-  assert.match(note, /never shunted/);
+  assert.match(note, /only stood here on the way to the depot/);
 });
 
-test("the same stand WITH a shunt is a berthing and is printed", async () => {
+test("a shunt mark does not make a short stand a berthing; standing there does", async () => {
   const N = built();
   const res = await N.GENIUS.build([PAUSE_SUM, pauseDetail("#")]);
-  assert.deepEqual(Array.from(dartfordTimes(res)), [23 * 60 + 33],
-    "a unit that was put away at Dartford keeps its line");
+  assert.deepEqual(Array.from(dartfordTimes(res)), [], "37 minutes in the siding, marked");
+  // the same unit not away until five past midnight: 72 minutes, put away
+  const late = s => s.replaceAll('"23:30"', '"00:05"').replaceAll('"23:33"', '"00:08"').replaceAll('"23:39"', '"00:14"');
+  for (const mark of ["", "#"]) {
+    const long = await N.GENIUS.build([late(PAUSE_SUM), late(pauseDetail(mark))]);
+    assert.equal(dartfordTimes(long).length, 1, "72 minutes keeps its line, mark or no mark: '" + mark + "'");
+  }
 });
 
 test("the exception needs the activity column to be there at all", async () => {
@@ -819,7 +825,7 @@ test("the exception needs the activity column to be there at all", async () => {
      every PDF-fed book - so with no column it must change nothing. */
   const res = await N.GENIUS.build(
     [S.makePdf(S.SUMMARY_LINES, N.fflate), S.makePdf(S.DETAIL_LINES, N.fflate)]);
-  const paused = res.review.filter(m => /never shunted/.test(m));
+  const paused = res.review.filter(m => /only stood here on the way/.test(m));
   assert.deepEqual(Array.from(paused), [],
     "no entry is dropped as a pause when the report has no activity column");
 });

@@ -6,7 +6,7 @@
    the weekend engine's own station resolver for every code. */
 const GENIUS = (() => {
   const { CODE2NAME, GROUP_EXTRA, STABLE_CODES, NAME_CODE, FIX_CODE,
-          MINOR_SPUR, BERTH_AREAS, PROFILES_G, ORDER_FIX, ORDER_FIX_UNTIL,
+          MINOR_SPUR, BERTH_AREAS, DEPOT_CODES, PROFILES_G, ORDER_FIX, ORDER_FIX_UNTIL,
           PLATFORM_TURN, TRAIN_TURNS, WAITS_FOR_WORK,
           routeRule } = SHEETS_DATA;
   const END_MARKERS = SHEETS_DATA.END_MARKERS_GENIUS;
@@ -1356,17 +1356,29 @@ const GENIUS = (() => {
                    sameArea(areaOf(dl), e.sec);
       /* …and the going-home pause. A unit that stands somewhere for the last
          time in the day and then runs empty to a depot has been berthed there
-         only if it was actually put away: Genius marks that with "#" in the
-         activity column. Without one the stand is a wait on the way home -
-         SG810 sits in the Dartford Down Siding from 22:53 and runs on to
-         Slade Green at 23:30, which is the Slade Green book's business and
-         not a Dartford berthing at all. Only applies where the report
-         carries the column, so a format that drops it changes nothing. */
+         only if it was actually put away. Otherwise the stand is a wait on
+         the way home: SG810 sits in the Dartford Down Siding from 22:53 and
+         runs on to Slade Green at 23:30, which is the Slade Green book's
+         business and not a Dartford berthing at all.
+         The "#" in the activity column was the whole test until 3.37.8, and
+         it was wrong both ways. SG803/804 have one for the 18 minutes they
+         stand at Dartford before the 5D77. AZ907 has none for its 72 minutes
+         in Ramsgate depot before the 22+25 to Ashford. So the stand decides:
+         BERTH_STAY or longer is put away, and so is any marked stand in a
+         depot. Only applies where the report carries the column, so a format
+         that drops it changes nothing. */
+      const putAwayHere = x => {
+        const st = meta.get(x.diag).stops[x.sa];
+        if (st.arr === null || st.dep === null) return x.shunted;
+        return (st.dep - st.arr + 1440) % 1440 >= BERTH_STAY ||
+               (x.shunted && DEPOT_CODES.has(st.code));
+      };
       if (!e.suppress && anyShunt && !prof.ecsOnlyOk.has(e.sec) &&
           !!e.hc && e.hc[0] === "5" && !blocks.some(x => x.paxAfter) &&
-          isStabling(dl) && blocks.every(x => !x.shunted)) {
+          isStabling(dl) && !blocks.some(putAwayHere)) {
         e.suppress = true;
-        e.pause = true;
+        e.pause = blocks.every(x => meta.get(x.diag).stops[x.sa].arr === null)
+          ? "start" : "wait";
       }
       // …and a shunt that never leaves the Grove Park depot fence is not a
       // move the sheets carry at all, whatever headcode it runs under.
@@ -1462,8 +1474,10 @@ const GENIUS = (() => {
                   msg: "Left off — " + e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
                   e.blocks.map(x => x.diag.slice(2)).join("+") + "): " +
                   (e.gpShunt ? "shunt inside the Grove Park depot"
-                   : e.pause ? "stood here on the way to the depot, never" +
-                               " shunted, so it is not a berthing here"
+                   : e.pause === "start" ? "starts its day here and only" +
+                               " runs empty to the depot"
+                   : e.pause ? "only stood here on the way to the depot," +
+                               " so it is not a berthing here"
                    : "empty move to a berth") });
     }
     // writer-shaped sections
