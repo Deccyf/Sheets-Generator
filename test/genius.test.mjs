@@ -438,12 +438,13 @@ test("which unit leads is per section, from the fleet profile", async () => {
     assert.ok(list && list.length === 1, "one " + sec + " departure");
     assert.deepEqual(norm(list[0].units.map(u => u.diag)), want, sec);
   }
-  // The metro book has not been checked, so it lists highest Position first
-  // throughout.
+  // The Metro sheet reads Slade Green the way the mainline one does, the
+  // leading unit first, at the depot's word (30/12). It read highest first
+  // until then, for want of anything to check it against.
   const sg = res.metroSecs.M.get("SLADE GREEN");
   assert.ok(sg && sg.length === 1, "one Slade Green departure");
-  assert.deepEqual(norm(sg[0].units.map(u => u.diag)), ["908", "907"],
-    "metro unchanged");
+  assert.deepEqual(norm(sg[0].units.map(u => u.diag)), ["907", "908"],
+    "the leading unit first");
   /* …and a platform turn beats the section rule: this pair backs out to
      signal YE621 and leaves the way it came, so it prints the other way up
      against Dover Priory's lowest-first. This used to be the shipped

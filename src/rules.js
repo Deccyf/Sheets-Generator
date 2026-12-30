@@ -542,6 +542,12 @@ const SHEETS_RULES = (() => {
         "leave the other way round from the order they stood in, so they are " +
         "printed the other way up and the unit leading to Orpington is first: " +
         "SG815 before SG814 on the 5S07." });
+    if (env.neckTurn && inBook("SLADE GREEN"))
+      ord.push({ p: "At Slade Green the unit leading in the direction the train " +
+        "is heading is first, towards London or Dartford alike. A train that " +
+        "goes out through the East Headshunt changes ends there, so it is " +
+        "printed the other way up; one that runs straight out, or through the " +
+        "platform, is not." });
     /* Position is the order it left the BERTH in. Where it backs into the
        platform and pulls out the same end, that order is stale by the time
        it leaves, and the sheet wants the order it leaves in. */
@@ -584,10 +590,11 @@ const SHEETS_RULES = (() => {
     ord.push({ p: "None of this applies to a Saturday or Sunday sheet. Those " +
       "are built from the weekend diagram prints, and they read lowest " +
       "number first at every location, by the numbers on the prints as the " +
-      "train leaves its berth. The one exception is a train that changes " +
-      "ends on its way out of Grove Park towards Orpington (the Up " +
-      "Headshunt, the country end extension or Bramdean Crossover): the unit " +
-      "that leads away is first, on the mainline and Metro sheets. The which-way-round list " +
+      "train leaves its berth. The one exception, on the mainline and Metro " +
+      "sheets, is a train that changes ends on its way out: at Grove Park in " +
+      "the Up Headshunt, the country end extension or at Bramdean Crossover, " +
+      "and at Slade Green in the East Headshunt. There the unit that leads " +
+      "away is first. The which-way-round list " +
       "above was worked out against the marked-up weekday books and belongs " +
       "to them: checked against the marked Sunday book it put most " +
       "formations the wrong way round." });
@@ -806,8 +813,9 @@ const SHEETS_RULES = (() => {
            "the times, the breaks, the headcodes and which movements get a " +
            "line. Two things do not carry over. Which unit prints first: a " +
            "weekend sheet reads lowest position number first, not by the " +
-           "which-way-round list, and at Grove Park the unit leading away to " +
-           "Orpington is first. And the corrected formations " +
+           "which-way-round list, except that a train changing ends on its " +
+           "way out of Grove Park or Slade Green has the unit leading away " +
+           "first. And the corrected formations " +
            "above, which name weekday diagram numbers — the weekend prints " +
            "number their diagrams separately." },
       { note: "The sheets are built from the reports you feed in. If the " +
