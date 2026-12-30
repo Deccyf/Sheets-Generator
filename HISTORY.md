@@ -4,6 +4,30 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.5 — 30 December 2026 — the real 30/12, and Faversham to Margate
+
+**The reported pairs, on the day's own reports.** SG803/804 is the 07+19 to
+Orpington over Bramdean, and SG817/818 the 08+00 through the Up Headshunt.
+Every coupled train that changes ends leaving Grove Park on 15/12, 18/12 and
+30/12 now lists the leading unit first.
+
+The day also says which copy was in use. 3.36.0 prints exactly those two pairs
+wrong and SG805/806, the third of the same kind, right, off the correction
+kept for the old timetable. 3.37.0 to 3.37.2 have 817/818 right and the other
+two wrong. 3.37.3 onwards has all three right.
+
+**Faversham, RM018/019 and RM020/021.** The 06 30 and 07 30 to Ramsgate back
+into the platform off the Up Sidings and leave by the same end, so they turn.
+The table of sides had Dover at that end and not Margate, so they were printed
+unturned and named for review. The Saturday 19/12 prints have the same two
+trains turning. Now 019 and 021 lead, and the review lines are gone.
+
+**Not changed: the weekday Metro order.** On those three days the weekday
+Metro sheet lists the rear unit first on every coupled train that goes
+straight out of Grove Park, 46 of 46, where the mainline sheet and the weekend
+Metro sheet list the leading one. Its direction has never been held against a
+real Metro sheet. That is the depot's to settle.
+
 ## 3.37.4 — 30 December 2026 — the weekend Metro sheet, leading unit first
 
 3.37.3 put the unit leading away to Orpington first on the weekend mainline

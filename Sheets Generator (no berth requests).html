@@ -572,7 +572,7 @@
     </div>
     <div class="lineup" id="lineup" aria-hidden="true"></div>
     <div class="mast-meta">
-      <span class="ver">Version <b>3.37.4</b> · 30 December 2026</span>
+      <span class="ver">Version <b>3.37.5</b> · 30 December 2026</span>
     </div>
   </header>
 
@@ -1296,7 +1296,7 @@
       for themselves is named there, nothing is quietly guessed at.</p>
     <p class="smallprint">Everything runs inside this one file, in the
       browser, on this computer: no report, print or sheet leaves it, and it
-      works without an internet connection. Version 3.37.4
+      works without an internet connection. Version 3.37.5
       &middot; 30 December 2026. If something looks wrong, check you have the
       newest copy before reporting it — an old copy keeps working, and keeps
       its old mistakes.</p>
@@ -1681,13 +1681,17 @@ const SIDING_CLASS_RE = new RegExp(
        same side, so they turn, which is what their pin recorded. 021/022
        come off the same road toward Gillingham - opposite side, straight -
        and were always right unpinned. The Up Sidings therefore sit at the
-       Dover end. The Back Road is left out on purpose: no coupled working
+       Dover end. So does Margate: the two lines part east of the station.
+       The prints show it on the same trains, the 06 30 and 07 30 to Ramsgate
+       on Saturday 19/12: 8(1)\9(2) out of the sidings, 9(1)\8(2) out of the
+       platform. On 30/12 they ran as 018/019 and 020/021, and were printed
+       unturned and named for review. The Back Road is left out on purpose: no coupled working
        off it appears in the days to hand, so one would be named for review
        rather than guessed. */
     FAVERSHAM: {
       platform: "FAVRSHM",
       side: {
-        FAVRUPS: "E", DOVERP: "E",
+        FAVRUPS: "E", DOVERP: "E", MARGATE: "E", RAMSGTE: "E", CNTBE: "E",
         GLNGHMK: "W", STNGBRN: "W",
       },
     },
@@ -1754,7 +1758,7 @@ const SIDING_CLASS_RE = new RegExp(
         FLKSETR: "E", FLKSTNC: "E", MINSTER: "E", RAMSGTE: "E" },
       RAMSGTE: PLATFORM_TURN.RAMSGATE.side,
       DOVERP: Object.assign({ FLKSTNE: "A", FLKSETR: "A" }, PLATFORM_TURN["DOVER PRIORY"].side),
-      FAVRSHM: Object.assign({ MARGATE: "E", RAMSGTE: "E", CNTBE: "E" }, PLATFORM_TURN.FAVERSHAM.side),
+      FAVRSHM: PLATFORM_TURN.FAVERSHAM.side,
       HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side),
       // London one side, the coast the other
       MSTONEE: { SWLY: "W", LENHAM: "E", ASHFKY: "E" },
