@@ -583,7 +583,11 @@ const SHEETS_RULES = (() => {
        wrong rule. */
     ord.push({ p: "None of this applies to a Saturday or Sunday sheet. Those " +
       "are built from the weekend diagram prints, and they read lowest " +
-      "number first everywhere, at every location. The which-way-round list " +
+      "number first at every location, by the numbers on the prints as the " +
+      "train leaves its berth. The one exception is a train that changes " +
+      "ends on its way out of Grove Park towards Orpington (the Up " +
+      "Headshunt, the country end extension or Bramdean Crossover): the unit " +
+      "that leads away is first, on the mainline and Metro sheets. The which-way-round list " +
       "above was worked out against the marked-up weekday books and belongs " +
       "to them: checked against the marked Sunday book it put most " +
       "formations the wrong way round." });
@@ -801,8 +805,9 @@ const SHEETS_RULES = (() => {
            "than the weekday reports, and they follow these same rules for " +
            "the times, the breaks, the headcodes and which movements get a " +
            "line. Two things do not carry over. Which unit prints first: a " +
-           "weekend sheet reads lowest position number first everywhere, " +
-           "not by the which-way-round list. And the corrected formations " +
+           "weekend sheet reads lowest position number first, not by the " +
+           "which-way-round list, and at Grove Park the unit leading away to " +
+           "Orpington is first. And the corrected formations " +
            "above, which name weekday diagram numbers — the weekend prints " +
            "number their diagrams separately." },
       { note: "The sheets are built from the reports you feed in. If the " +

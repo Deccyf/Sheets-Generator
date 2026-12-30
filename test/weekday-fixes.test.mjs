@@ -734,6 +734,9 @@ test("over Bramdean Crossover, or through the country end extension, the unit le
     "and when the report leaves out the pass through the platform");
   assert.equal(order5(await built5(pair("SG803", "SG804", [st5("GRVPCSD", "", "05:06", "5S02"),
     st5("GRVPDCE", "05:11", "05:20", "5S02"), platform, ...orp])), "GROVE PARK", "5S02"), "804/803");
+  // the weekday Metro sheet has the leading unit first already, and keeps it
+  const m = await built5(pair("SG717", "SG718", [...bram, platform, ...orp]).map(d => ({ ...d, fleet: "707/0" })));
+  assert.equal(m.metroSecs[Object.keys(m.labels)[0]].get("GROVE PARK")[0].units.map(u => u.diag).join("/"), "718/717");
 });
 
 test("Tonbridge to Hastings reads lowest Position first", async () => {

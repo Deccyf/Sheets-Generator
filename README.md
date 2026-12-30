@@ -270,9 +270,9 @@ repeated here. The shape of it:
   fixed in 3.0.0. Whichever leg times a weekend row also DRESSES it — the
   POS numbers come off that leg's formation, because a unit that turns
   round inside its own section is a different way up a few minutes later
-  (3.2.3). The exception is the mainline book at Grove Park
-  (`neckTurnPrints`, 3.37.3), which lists the unit leading away first, as the
-  weekday book does. The destination stays with the service the row forms.
+  (3.2.3). The exception is Grove Park (`neckTurnPrints`; mainline 3.37.3,
+  Metro 3.37.4), where the unit leading away to Orpington is first, as in the
+  weekday books. The destination stays with the service the row forms.
 - **Which unit prints first.** Position 1 leads as a train leaves its berth,
   and each change of ends after that turns it round. Each section reads from
   one end (`posAsc`, with `roadPosAsc` for a road that faces the other way

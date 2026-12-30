@@ -592,6 +592,7 @@ const SIDING_CLASS_RE = new RegExp(
   // beats its section's rule. Ashford's Up Sidings are the case the 12/08
   // book proves: every departure off the Down Sidings lists highest Position
   // first, and all three off the Up Sidings list lowest first.
+  const GP_TURN_PRINTS = new Set(["Gvpuphs", "GrPkDCtEE", "Bramdn"]);
   const PROFILES_G = [
     { bucket: "main", fleets: { "375/6": "4 375", "375/9": "4 375-9",
         "375/3": "3 375", "377/5": "4 377", "376/0": "5 376" },
@@ -627,9 +628,9 @@ const SIDING_CLASS_RE = new RegExp(
          this crossover are a turn. West Marina's shunt neck is not here
          because every departure uses it, and that section's highest-first
          already allows for it. `neckTurnPrints` is the same three places as
-         the prints spell them. */
+         the prints spell them, for the weekend books. */
       neckTurn: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX"]),
-      neckTurnPrints: new Set(["Gvpuphs", "GrPkDCtEE", "Bramdn"]),
+      neckTurnPrints: GP_TURN_PRINTS,
       /* A unit put away here for the evening is shown finishing here until it
          goes, even when all it does next is run home empty. The 23+10 takes
          three 375/9s from Ramsgate depot to Ashford every night (904/905/916,
@@ -662,6 +663,12 @@ const SIDING_CLASS_RE = new RegExp(
          and the depot reported it. Naming the section is what the two pins
          were standing in for; they are gone with it. */
       posAsc: new Set(["CANNON STREET"]), roadPosAsc: new Map(),
+      /* The weekend Metro sheet lists the unit leading away to Orpington
+         first too, at the depot's choice (30/12). No neckTurn beside it: the
+         weekday Metro sheet reads Grove Park highest Position first, which
+         already puts the leading unit first on a train that changes ends
+         (SG718 before SG717 on the 5S02), and a turn would undo that. */
+      neckTurnPrints: GP_TURN_PRINTS,
       firstDep: new Set(["GROVE PARK", "SLADE GREEN"]),
       ecsOnlyOk: new Set(["GROVE PARK", "SLADE GREEN"]) },
     { bucket: "hs", fleets: { "395/0": "6 395" },
