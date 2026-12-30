@@ -4,6 +4,25 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.6 — 30 December 2026 — the weekday Metro sheet, leading unit first at Grove Park
+
+The question 3.37.5 left open, settled by the depot: a coupled train straight
+out of Grove Park lists the leading unit first on the weekday Metro sheet, as
+it does on the mainline sheet and the weekend Metro one. `GROVE PARK` joins
+`CANNON STREET` on the Metro `posAsc` list. The trains that change ends on the
+way to Orpington had been right only because the section read the wrong way, so
+they take the mainline's `neckTurn` with it and stay as they were.
+
+On 15/12, 18/12 and 30/12 all 46 straight-out trains turn over, every one that
+changes ends keeps its order, and nothing outside the Metro Grove Park sheets
+moves.
+
+**Slade Green has the same split and has not been changed.** Straight off the
+depot, the Metro sheet lists the rear unit first on 34 of 34 and the mainline
+sheet the leading one on 17 of 17. Four of the old timetable's Metro
+corrections there (403/404, 405/406, 461/462, 465/466) all said lowest number
+first.
+
 ## 3.37.5 — 30 December 2026 — the real 30/12, and Faversham to Margate
 
 **The reported pairs, on the day's own reports.** SG803/804 is the 07+19 to
