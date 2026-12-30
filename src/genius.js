@@ -1365,11 +1365,14 @@ const GENIUS = (() => {
          stand at Dartford before the 5D77. AZ907 has none for its 72 minutes
          in Ramsgate depot before the 22+25 to Ashford. So the stand decides:
          BERTH_STAY or longer is put away, and so is any marked stand in a
-         depot. Only applies where the report carries the column, so a format
+         depot. A unit that starts its day here has been berthed all night:
+         RM054 in the Tonbridge Jubilee sidings on 30/12, whose one move is
+         the 21+40 empty to Ashford, is a line. Only applies where the report carries the column, so a format
          that drops it changes nothing. */
       const putAwayHere = x => {
         const st = meta.get(x.diag).stops[x.sa];
-        if (st.arr === null || st.dep === null) return x.shunted;
+        if (st.arr === null) return true;
+        if (st.dep === null) return x.shunted;
         return (st.dep - st.arr + 1440) % 1440 >= BERTH_STAY ||
                (x.shunted && DEPOT_CODES.has(st.code));
       };
@@ -1377,8 +1380,7 @@ const GENIUS = (() => {
           !!e.hc && e.hc[0] === "5" && !blocks.some(x => x.paxAfter) &&
           isStabling(dl) && !blocks.some(putAwayHere)) {
         e.suppress = true;
-        e.pause = blocks.every(x => meta.get(x.diag).stops[x.sa].arr === null)
-          ? "start" : "wait";
+        e.pause = true;
       }
       // …and a shunt that never leaves the Grove Park depot fence is not a
       // move the sheets carry at all, whatever headcode it runs under.
@@ -1474,8 +1476,6 @@ const GENIUS = (() => {
                   msg: "Left off — " + e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
                   e.blocks.map(x => x.diag.slice(2)).join("+") + "): " +
                   (e.gpShunt ? "shunt inside the Grove Park depot"
-                   : e.pause === "start" ? "starts its day here and only" +
-                               " runs empty to the depot"
                    : e.pause ? "only stood here on the way to the depot," +
                                " so it is not a berthing here"
                    : "empty move to a berth") });

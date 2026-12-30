@@ -572,7 +572,7 @@
     </div>
     <div class="lineup" id="lineup" aria-hidden="true"></div>
     <div class="mast-meta">
-      <span class="ver">Version <b>3.37.8</b> · 30 December 2026</span>
+      <span class="ver">Version <b>3.37.9</b> · 30 December 2026</span>
     </div>
   </header>
 
@@ -1921,7 +1921,7 @@
       for themselves is named there, nothing is quietly guessed at.</p>
     <p class="smallprint">Everything runs inside this one file, in the
       browser, on this computer: no report, print or sheet leaves it, and it
-      works without an internet connection. Version 3.37.8
+      works without an internet connection. Version 3.37.9
       &middot; 30 December 2026. If something looks wrong, check you have the
       newest copy before reporting it — an old copy keeps working, and keeps
       its old mistakes.</p>
@@ -3547,7 +3547,9 @@ const SHEETS_RULES = (() => {
         (env.berthStay || 65) + " minutes and goes home empty was never " +
         "berthed there, whatever the report marks it: SG803/804 at Dartford " +
         "before the 5D77. In a depot, a unit the report shows being put away " +
-        "counts however soon it leaves.",
+        "counts however soon it leaves. One that has been in the sidings " +
+        "since the start of the day is listed even if the empty run is all " +
+        "it does: RM054 off Tonbridge at 21+40.",
         "A run out to a carriage washer and straight back to the road it " +
         "came from is not a berthing.",
         inBook("GROVE PARK")
@@ -5834,7 +5836,9 @@ const NCOL = 16;
    books use the three-letter code. The name table is keyed the other way
    round, so it is turned once here. */
 const NAME_OF = (() => {
-  const m = {};
+  // two the table has no name for: the depot roads' own code, on an empty run
+  // to Grove Park, and Hither Green, where a 5F91 becomes a 2F91
+  const m = { GPD: "GROVE PARK", HGR: "HITHER GREEN" };
   for (const name of Object.keys(DEST_TLC)) {
     const code = DEST_TLC[name];
     // the first spelling wins: the table has several names per code and the
@@ -7901,7 +7905,8 @@ function generate(diags, prof, stabling, warn){
       BERTH_AREAS.some(g => g.has(sec) && g.has(dsec)));
     const putAwayHere = x => {
       const st = meta.get(x.dk).stops[x.sa];
-      if (st.arr === null || st.dep === null) return false;
+      if (st.arr === null) return true;      // here since the night before
+      if (st.dep === null) return false;
       return (st.dep - st.arr + 1440) % 1440 >= BERTH_STAY ||
              (st.hash && DEPOT_CODES.has(st.loc));
     };
@@ -10116,11 +10121,14 @@ const GENIUS = (() => {
          stand at Dartford before the 5D77. AZ907 has none for its 72 minutes
          in Ramsgate depot before the 22+25 to Ashford. So the stand decides:
          BERTH_STAY or longer is put away, and so is any marked stand in a
-         depot. Only applies where the report carries the column, so a format
+         depot. A unit that starts its day here has been berthed all night:
+         RM054 in the Tonbridge Jubilee sidings on 30/12, whose one move is
+         the 21+40 empty to Ashford, is a line. Only applies where the report carries the column, so a format
          that drops it changes nothing. */
       const putAwayHere = x => {
         const st = meta.get(x.diag).stops[x.sa];
-        if (st.arr === null || st.dep === null) return x.shunted;
+        if (st.arr === null) return true;
+        if (st.dep === null) return x.shunted;
         return (st.dep - st.arr + 1440) % 1440 >= BERTH_STAY ||
                (x.shunted && DEPOT_CODES.has(st.code));
       };
@@ -10128,8 +10136,7 @@ const GENIUS = (() => {
           !!e.hc && e.hc[0] === "5" && !blocks.some(x => x.paxAfter) &&
           isStabling(dl) && !blocks.some(putAwayHere)) {
         e.suppress = true;
-        e.pause = blocks.every(x => meta.get(x.diag).stops[x.sa].arr === null)
-          ? "start" : "wait";
+        e.pause = true;
       }
       // …and a shunt that never leaves the Grove Park depot fence is not a
       // move the sheets carry at all, whatever headcode it runs under.
@@ -10225,8 +10232,6 @@ const GENIUS = (() => {
                   msg: "Left off — " + e.sec + " " + fmtT(e.tmin, e.hc) + " (" +
                   e.blocks.map(x => x.diag.slice(2)).join("+") + "): " +
                   (e.gpShunt ? "shunt inside the Grove Park depot"
-                   : e.pause === "start" ? "starts its day here and only" +
-                               " runs empty to the depot"
                    : e.pause ? "only stood here on the way to the depot," +
                                " so it is not a berthing here"
                    : "empty move to a berth") });

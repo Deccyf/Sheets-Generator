@@ -686,7 +686,8 @@ function generate(diags, prof, stabling, warn){
       BERTH_AREAS.some(g => g.has(sec) && g.has(dsec)));
     const putAwayHere = x => {
       const st = meta.get(x.dk).stops[x.sa];
-      if (st.arr === null || st.dep === null) return false;
+      if (st.arr === null) return true;      // here since the night before
+      if (st.dep === null) return false;
       return (st.dep - st.arr + 1440) % 1440 >= BERTH_STAY ||
              (st.hash && DEPOT_CODES.has(st.loc));
     };

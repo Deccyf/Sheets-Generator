@@ -594,8 +594,10 @@ that is busy right through gets none, and Grove Park is never ruled.
 > a depot, like SG803/804 at Dartford before the 5D77: that is a wait on the
 > way home, not a berthing. A unit that really was put away before it runs
 > home empty does get its line — the 23+10 from Ramsgate depot to Ashford,
-> weekday and weekend. Every one left off is named on the Review tab, so
-> nothing disappears quietly.
+> weekday and weekend. So does one that has been in the sidings since the
+> start of the day and only runs home, like RM054 off Tonbridge at 21+40.
+> Every one left off is named on the Review tab, so nothing disappears
+> quietly.
 
 ---
 

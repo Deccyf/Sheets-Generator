@@ -461,7 +461,9 @@ const SHEETS_RULES = (() => {
         (env.berthStay || 65) + " minutes and goes home empty was never " +
         "berthed there, whatever the report marks it: SG803/804 at Dartford " +
         "before the 5D77. In a depot, a unit the report shows being put away " +
-        "counts however soon it leaves.",
+        "counts however soon it leaves. One that has been in the sidings " +
+        "since the start of the day is listed even if the empty run is all " +
+        "it does: RM054 off Tonbridge at 21+40.",
         "A run out to a carriage washer and straight back to the road it " +
         "came from is not a berthing.",
         inBook("GROVE PARK")
