@@ -784,6 +784,25 @@ test("an empty run home prints where the unit was put away, and not where it onl
   assert.equal(five(await ram("21:28", "22:25", "#")), 1, "57 minutes, marked");
 });
 
+test("a unit that starts its day in a siding and only runs home empty is listed", async () => {
+  /* RM054 on 30/12: the Tonbridge Jubilee sidings, then the 21+40 to Ashford.
+     SG721/722 the same at Orpington. The marked diagram is there so the
+     report carries the activity column, which the rule needs. */
+  const marked = { code: "RM001", pos: 1, stops: [st5("RAMSGTD", "", "05:10", "5R01"), st5("VICTRIE", "07:10", "18:10", "1S50"),
+    st5("RAMSGTD", "20:45", "20:46", "", "#"), st5("RAMSGTD", "20:46", "21:30", "5R02"), st5("RAMSGTE", "21:40", "", "")] };
+  const r = await built5([marked, { code: "RM054", pos: 1, stops: [st5("TONBPMY", "", "21:36", "5R96"),
+    { ...st5("TONBDG", "21:40", "21:40", "5R96"), name: "Tonbridge" }, st5("ASHFKY", "22:03", "22:10", "5R96"), st5("ASHFDNS", "22:33", "", "")] },
+    ...["SG721", "SG722"].map((code, i) => ({ code, fleet: "707/0", pos: i + 1, stops: [st5("ORPNDSG", "", "16:59", "5F77"),
+      st5("GRVPK", "17:24", "17:24", "5F77"), st5("GRVPCSD", "17:39", "", "")] }))], "30/12/26");
+  const k = Object.keys(r.labels)[0], ton = r.secsByDay[k].get("TONBRIDGE");
+  assert.ok(ton, "a Tonbridge page: " + [...r.secsByDay[k].keys()].join(", "));
+  assert.equal(ton.map(e => fmt(e) + " " + e.dest + " " + e.units.map(u => u.diag + "/" + u.pm)).join(), "21+40 AFK 054/AFK");
+  const N = built(), sheet = N.SHEETS_METRO.sheetsFor(r.metroSecs, r.labels, ["ORPINGTON"]).find(s => s.name === "ORPINGTON");
+  const cells = Array.from(sheet.layout.cells).map(c => String(c.v));
+  assert.ok(cells.includes("SG721") && cells.includes("16+59"), cells.join(" | "));
+  assert.ok(cells.includes("GROVE PARK") && !cells.includes("GPD"), "the destination in full: " + cells.join(" | "));
+});
+
 test("off the Faversham Up Sidings to Margate the pair turns in the platform", async () => {
   /* RM018/019 on the 06 30 of 30/12. Saturday 19/12's prints have the same
      train: 8(1)\9(2) out of the sidings, 9(1)\8(2) out of the platform. */

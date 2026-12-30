@@ -60,7 +60,9 @@ const NCOL = 16;
    books use the three-letter code. The name table is keyed the other way
    round, so it is turned once here. */
 const NAME_OF = (() => {
-  const m = {};
+  // two the table has no name for: the depot roads' own code, on an empty run
+  // to Grove Park, and Hither Green, where a 5F91 becomes a 2F91
+  const m = { GPD: "GROVE PARK", HGR: "HITHER GREEN" };
   for (const name of Object.keys(DEST_TLC)) {
     const code = DEST_TLC[name];
     // the first spelling wins: the table has several names per code and the

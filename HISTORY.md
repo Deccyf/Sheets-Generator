@@ -4,6 +4,19 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.9 — 30 December 2026 — in the sidings all day, then home empty
+
+The question 3.37.8 left. RM054 stands in the Tonbridge Jubilee sidings from
+the start of 30/12 and its one move is the 21+40 empty to Ashford. The depot
+wants it listed. A unit there since the night before has been berthed, so it
+counts as put away in both engines, and SG721/722 off the Orpington Down
+Sidings at 16+59 are listed by the same rule. A shunt between a depot and its
+own station stays off. Those two entries are all that change on the five days.
+
+On the Metro sheet, which writes destinations in full, an empty run to the
+Grove Park roads said GPD and a train to Hither Green said HGR. They read
+GROVE PARK and HITHER GREEN.
+
 ## 3.37.8 — 30 December 2026 — empty runs home: Dartford off, Ramsgate on
 
 **Reported as empty moves printed at places like Dartford, and empties from
