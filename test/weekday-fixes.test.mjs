@@ -739,6 +739,18 @@ test("over Bramdean Crossover, or through the country end extension, the unit le
   assert.equal(m.metroSecs[Object.keys(m.labels)[0]].get("GROVE PARK")[0].units.map(u => u.diag).join("/"), "718/717");
 });
 
+test("off the Faversham Up Sidings to Margate the pair turns in the platform", async () => {
+  /* RM018/019 on the 06 30 of 30/12. Saturday 19/12's prints have the same
+     train: 8(1)\9(2) out of the sidings, 9(1)\8(2) out of the platform. */
+  const to = async (...rest) => built5(["RM018", "RM019"].map((code, i) => ({ code, pos: i + 1, stops: [
+    st5("FAVRUPS", "", "06:18", "5U02"), { ...st5("FAVRSHM", "06:20", "06:30", "2U02"), name: "Faversham" }, ...rest] })), "30/12/26");
+  const r = await to(st5("MARGATE", "07:02", "07:03", "2U02"), st5("RAMSGTE", "07:16", "07:53", "1P18"), st5("VICTRIE", "09:51", "", ""));
+  assert.equal(order5(r, "FAVERSHAM", "2U02"), "019/018");
+  assert.doesNotMatch(JSON.stringify(r.reviews), /does not have a side for/, "and it is not a question for review any more");
+  // the other way, towards Gillingham, runs straight through
+  assert.equal(order5(await to(st5("GLNGHMK", "06:55", "06:56", "2U02"), st5("VICTRIE", "08:01", "", "")), "FAVERSHAM", "2U02"), "018/019");
+});
+
 test("Tonbridge to Hastings reads lowest Position first", async () => {
   // RM035/036 on the 05+08: both days' sheets were put right to 036 first
   const day = [["RM035", 2], ["RM036", 1]].map(([code, pos]) => ({ code, pos, stops: [
