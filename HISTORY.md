@@ -4,6 +4,40 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.3 — 30 December 2026 — Bramdean Crossover, and who leads to Orpington
+
+**Reported as SG803/804 and SG817/818 the wrong way round, the unit leading
+to Orpington in position 2**, with the likely cause: BRAMCRX, a code Genius
+began using with the December timetable for trains changing ends out of Grove
+Park. That is right. The tool had never heard of it. 3.37.0 taught it that a
+train through the Up Headshunt leaves the other way round (SG814/815), and
+this is the same move by another route.
+
+The weekend prints give the formation leg by leg, and show it: Saturday
+19/12's 5S10 is 713(1)\714(2) off the depot and 714(1)\713(2) from Bramdn.
+On the 19/12 and 20/12 prints every reading at Bramdean, the Up Headshunt,
+Slade Green's headshunt and West Marina's shunt neck is a turn, 81 of 81.
+
+- **Weekday reports.** Bramdean and the country end extension join the Up
+  Headshunt in `neckTurn`, and all three count when an afternoon order is
+  worked out from the morning's.
+- **Weekend prints.** The mainline book at Grove Park now reads the leg out of
+  the place the train changed ends in. 3.2.3 had moved it to the leg off the
+  berth. That came from a Metro report (SG417/418), and turned three mainline
+  rows round with it that nobody had reported: 801/802 and 803/804 to
+  Orpington, and Slade Green's 811/812. The Metro sheet keeps the leg off the
+  berth, and so does Slade Green, which nobody has questioned.
+
+The time on the row does not change: a train over Bramdean is still timed off
+the shed.
+
+No row changes on 15/12, 18/12, 19/12 or 20/12: no 376 pair went that way on
+those days, so the two pairs reported are tested on made-up days in the 5S02's
+shape. The day they came from has not been seen.
+
+**Diagram Analyser 1.8.4.** Bramdn is named, and counted as a place to change
+ends and not as a station.
+
 ## 3.37.2 — 21 December 2026 — RE until the 23+10, then AFK
 
 Friday's corrected sheet had RE for RM901, 911 and 912 on the Grove Park

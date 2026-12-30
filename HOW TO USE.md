@@ -565,6 +565,12 @@ sidings. The fresh number is trusted, the other unit takes the place left
 over, and the Review tab says so. Where even that cannot settle it, the
 entry is named on the Review tab for you to check.
 
+**Out of Grove Park towards Orpington**, some trains change ends on the way:
+in the Up Headshunt, in the country end extension, or at Bramdean Crossover
+(BRAMCRX in Genius). On the mainline sheet the unit that leads away to
+Orpington is written first, so those pairs read the other way up from their
+Position numbers — SG815 before SG814 on the 5S07.
+
 **A turnround is not a berthing.** At the sidings where units mostly only
 turn round — Plumstead, Bellingham, Gillingham Up, Hastings Park,
 St Leonards CET and Sevenoaks — a call only gets a line if the unit stands

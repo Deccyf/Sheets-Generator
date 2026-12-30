@@ -529,7 +529,7 @@ test("a signal or a shunt neck is never counted as somewhere a unit berths", () 
     assert.equal(F.placeName(code).kind, "signal", code);
   }
   for (const code of ["St L ShNk", "Gvpuphs", "SldGrDEHs", "TunWellTB",
-                      "SevngtnLp", "Ore Up Sd", "Folk E", "Redhill U"]){
+                      "SevngtnLp", "Ore Up Sd", "Folk E", "Redhill U", "Bramdn"]){
     assert.equal(F.isShunt(code), true, code);
     assert.equal(F.placeName(code).kind, "shunt", code);
   }

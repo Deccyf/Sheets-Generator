@@ -807,7 +807,7 @@ details.setup .depots{padding:0 16px}
     </div>
     <div class="lineup" id="lineup" aria-hidden="true"></div>
     <div class="mast-meta">
-      <span class="ver">Version <b>1.8.3</b> · 9 October 2026</span>
+      <span class="ver">Version <b>1.8.4</b> · 30 December 2026</span>
     </div>
   </header>
 
@@ -930,7 +930,7 @@ details.setup .depots{padding:0 16px}
     <p class="small">Reads the diagram prints only — the Word documents the plan is
       published as. Everything is worked out on this page: no file is uploaded and
       nothing is sent anywhere.</p>
-    <p class="small">Version <b>1.8.3</b> &middot; 9 October 2026</p>
+    <p class="small">Version <b>1.8.4</b> &middot; 30 December 2026</p>
   </footer>
 </div>
 <script>
@@ -1171,7 +1171,7 @@ const SIDING_CLASS_RE = new RegExp(
     // matches nothing, so name them here as the berth tables spell them.
     GRVPDCE: "Grove Park Dpt Ctry Ed Ext",
     GRVPDLE: "Grove Park Dpt Lndn Ed Ext",
-    GRVPUHS: "Grove Park Up Headshunt",
+    GRVPUHS: "Grove Park Up Headshunt", BRAMCRX: "Bramdean Crossover",
     SLADGEH: "Slade Green Dpt East Hshnt",
     SLADEGD: "Slade Green T&R.S.M.D", SLADGUS: "Slade Green Up C.H.S",
     DARTFUS: "Dartford Up Sidings", DARTFDS: "Dartford Down Sidings",
@@ -1199,6 +1199,8 @@ const SIDING_CLASS_RE = new RegExp(
   // rule set).
   const GROUP_EXTRA = {
     "WEST MARINA": new Set(["STLNSHN", "STLNCET"]),
+    // where a train off the shed changes ends on its way out to Orpington
+    "GROVE PARK": new Set(["BRAMCRX"]),
   };
   // Sidings, depots and sheds only. Stations are working locations, not
   // berths (the Maidstone West rule) - they qualify only as the overnight
@@ -1360,7 +1362,7 @@ const SIDING_CLASS_RE = new RegExp(
   const TRAIN_TURNS = {
     ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "GRVPCSD", "GRVPKDS",
       "GRVPKUS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
-    necks: new Set(["GRVPUHS", "STLNSHN"]),
+    necks: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX", "STLNSHN"]),
     sides: {
       ASHFKY: { ASHFDYW: "W", TONBDG: "W", LENHAM: "W", MSTONEE: "W",
         ASHFEBS: "E", ASHFUPS: "E", DOVERP: "E", CNTBW: "E", FLKSTNE: "E",
@@ -1556,12 +1558,20 @@ const SIDING_CLASS_RE = new RegExp(
         ["TONBRIDGE", { via: "TONBDG",
           to: new Set(["TUNWELL", "TUNWTB", "BATTLE", "HASTING"]) }],
       ]),
-      /* Drawn forward into the Up Headshunt and back out, the 5S07 leaves for
-         Orpington the other way round from the order it left the Up sidings
-         in: SG815 leads, not SG814. Nothing else on this book goes out that
-         way. West Marina's shunt neck is not here because every departure
-         uses it, and that section's highest-first already allows for it. */
-      neckTurn: new Set(["GRVPUHS"]),
+      /* Three ways a train changes ends between its berth at Grove Park and
+         the main line towards Orpington: the Up Headshunt, the country end
+         extension off the depot, and Bramdean Crossover, a code Genius began
+         using with the December 2026 timetable. It leaves the other way
+         round from the order it left the berth in: SG815 leads the 5S07, not
+         SG814, and SG803/804 and SG817/818 were printed the wrong way round
+         for the same reason. The weekend prints give the formation leg by
+         leg, and on 19-20/12 all 81 readings at a headshunt, a shunt neck or
+         this crossover are a turn. West Marina's shunt neck is not here
+         because every departure uses it, and that section's highest-first
+         already allows for it. `neckTurnPrints` is the same three places as
+         the prints spell them. */
+      neckTurn: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX"]),
+      neckTurnPrints: new Set(["Gvpuphs", "GrPkDCtEE", "Bramdn"]),
       /* A unit put away here for the evening is shown finishing here until it
          goes, even when all it does next is run home empty. The 23+10 takes
          three 375/9s from Ramsgate depot to Ashford every night (904/905/916,
@@ -1831,6 +1841,7 @@ const PLACE_NAMES = {
  "G Pk DnSd":   "Grove Park Down Carriage Holding Sidings",
  "G Pk UpSd":   "Grove Park Up Carriage Holding Sidings",
  "Gvpuphs":     "Grove Park Up Headshunt",
+ "Bramdn":      "Bramdean Crossover",
  "GrPkDCtEE":   "Grove Park Depot Country End Extension",
  /* --- Slade Green --- */
  "S Gn":        "Slade Green Platform",
@@ -1893,6 +1904,8 @@ const NON_BERTH_PRINTS = new Set([
  "St L ShNk", "Gvpuphs", "GrPkDCtEE", "SldGrDEHs", "RM DRW", "AshfDYWRd",
  /* turnbacks and loops - stood in, then straight out again */
  "TunWellTB", "SevngtnLp", "Ore Up Sd", "Redhill U",
+ /* the crossover trains off Grove Park change ends at */
+ "Bramdn",
  /* Folkestone East: the shunting point beside the train roads, not a
     station in its own right */
  "Folk E",
@@ -2007,6 +2020,7 @@ const PROFILES = [
     first_dep: g.firstDep,
     first_dep_all: !!g.firstDepAll,
     ecs_only_ok: g.ecsOnlyOk,
+    neck_turn: g.neckTurnPrints,
   };
 });
 

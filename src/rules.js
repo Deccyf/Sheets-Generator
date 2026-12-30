@@ -536,9 +536,12 @@ const SHEETS_RULES = (() => {
         "RM901 leads the 05 22 to Dover from Monday to Thursday, and RM301 " +
         "leads it on a Friday, whichever of them has number 1." });
     if (env.neckTurn && inBook("GROVE PARK"))
-      ord.push({ p: "At Grove Park a formation that draws into the Up Headshunt " +
-        "and comes back out leaves the other way round, so it is printed the " +
-        "other way up. That is the 5S07 to Orpington, where SG815 leads SG814." });
+      ord.push({ p: "Some trains change ends on the way out of Grove Park towards " +
+        "Orpington: in the Up Headshunt, in the country end extension, or at " +
+        "Bramdean Crossover (BRAMCRX in Genius, Bramdn on the prints). They " +
+        "leave the other way round from the order they stood in, so they are " +
+        "printed the other way up and the unit leading to Orpington is first: " +
+        "SG815 before SG814 on the 5S07." });
     /* Position is the order it left the BERTH in. Where it backs into the
        platform and pulls out the same end, that order is stale by the time
        it leaves, and the sheet wants the order it leaves in. */
