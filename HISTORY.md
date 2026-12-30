@@ -4,6 +4,32 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.7 — 30 December 2026 — Slade Green, the way the train is heading
+
+The depot's word on the question 3.37.6 left: yes, in the direction the train
+is heading, and bear in mind the headshunt. `SLADE GREEN` joins the Metro
+`posAsc` list, and the East Headshunt (SLADGEH, SldGrDEHs) joins the places
+where a train changes ends, for the mainline and Metro books, weekday and
+weekend.
+
+The 19/12 and 20/12 prints say what turns a train there and what does not.
+Off the depot and the Up Sidings Position 1 leads, to London or to Dartford.
+Running into the platform changes nothing. The headshunt turns it every time.
+
+- **Weekday Metro.** All 34 coupled trains straight out on 15/12, 18/12 and
+  30/12 turn over. The 8 through the headshunt were right already, because the
+  section read the wrong way, and stay as they were.
+- **Weekend.** Two rows move, both on Sunday 20/12: SG422 leads the 5C10 and
+  SG424 the 5C12, to Barnehurst.
+- **Mainline.** Nothing moves on those five days. No 376 pair used the
+  headshunt.
+
+That leaves 3.2.3's rule, the order on the leg the row is timed from, to the
+other sections. Of the Metro locations still reading highest first, the prints
+bear out Victoria, where every train reverses in the terminus. Dartford looks
+wrong on the one pair they have, which runs straight through the platform. One
+pair is not enough to change it on.
+
 ## 3.37.6 — 30 December 2026 — the weekday Metro sheet, leading unit first at Grove Park
 
 The question 3.37.5 left open, settled by the depot: a coupled train straight

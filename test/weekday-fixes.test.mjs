@@ -744,6 +744,24 @@ test("over Bramdean Crossover, or through the country end extension, the unit le
     st5("CANONST", "05:40", "", "")]), "717/718", "straight out to London, Position 1 leads");
 });
 
+test("out of Slade Green the unit leading the way the train is heading is first, headshunt allowed for", async () => {
+  /* Position 1 leads off the depot to London and to Dartford, and through the
+     platform: 713(1) all the way on Sunday 20/12's prints. Only the East
+     Headshunt turns a train: 421(1)\422(2) in, 422(1)\421(2) out. */
+  const ways = {
+    "5C05": [[st5("SLADGEH", "05:27", "05:34", "5C05"), st5("BRNHRST", "05:41", "05:46", "2C05")], "2/1"],
+    "5B07": [[st5("SLADEGN", "05:30", "05:36", "2B07"), st5("WOLWCHA", "05:50", "05:51", "2B07")], "1/2"],
+    "5L14": [[st5("DARTFD", "05:36", "05:45", "2D14")], "1/2"] };
+  for (const [fleet, a, b] of [["465/9", "SG466", "SG467"], ["376/0", "SG821", "SG822"]])
+    for (const [hc, [stops, want]] of Object.entries(ways)) {
+      const r = await built5([a, b].map((code, i) => ({ code, fleet, pos: i + 1, stops: [
+        st5("SLADEGD", "", "05:25", hc), ...stops, st5("CANONST", "06:40", "", "")] })), "30/12/26");
+      const k = Object.keys(r.labels)[0], book = fleet === "376/0" ? r.secsByDay[k] : r.metroSecs[k];
+      const got = book.get("SLADE GREEN")[0].units.map(u => "SG" + u.diag);
+      assert.equal(got.map(d => d === a ? 1 : 2).join("/"), want, fleet + " " + hc);
+    }
+});
+
 test("off the Faversham Up Sidings to Margate the pair turns in the platform", async () => {
   /* RM018/019 on the 06 30 of 30/12. Saturday 19/12's prints have the same
      train: 8(1)\9(2) out of the sidings, 9(1)\8(2) out of the platform. */

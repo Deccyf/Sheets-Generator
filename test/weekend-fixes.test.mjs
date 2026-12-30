@@ -517,8 +517,8 @@ test("a unit that turns round inside its section is listed the way up it leaves"
      the LAST one - and between the two the pair runs into the country end
      extension and comes back out the other way up. 3.2.3 put 417 first.
      On 30/12 the depot chose the unit leading away to Orpington first at
-     Grove Park on this sheet too, so the row reads 418 first again. The rule
-     3.2.3 made still holds everywhere else: Slade Green, below. */
+     Grove Park on this sheet too, so the row reads 418 first again, and then
+     the same at Slade Green, for the East Headshunt, below. */
   const res = run([docx(SECTION_TURN_PRINTS, "prints.docx")]);
   const metro = res.books.find(b => b.road === "Metro");
   const page = metro.sheets.find(s => s.name === "GROVE PARK PM").layout;
@@ -540,7 +540,7 @@ test("a unit that turns round inside its section is listed the way up it leaves"
     .sheets.find(s => /^SLADE GREEN/.test(s.name)).layout.cells;
   const place = n => { const r = sg.find(c => c.c === 6 && String(c.v) === n).r;
     return String(sg.find(c => c.r === r && c.c === 5).v); };
-  assert.equal(place("SG417") + place("SG418"), "12", "at Slade Green, the order on the leg the row is timed from");
+  assert.equal(place("SG418") + place("SG417"), "12", "out of the East Headshunt 418 leads");
   // the 10+21 back out of the extension is not a second row of its own
   assert.deepEqual(norm(col1(metro).filter(v => /^\d\d[+.:]\d\d$/.test(v))), [],
     "one entry for the pair, not one per leg");

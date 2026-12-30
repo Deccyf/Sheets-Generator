@@ -1366,7 +1366,7 @@ const SIDING_CLASS_RE = new RegExp(
   const TRAIN_TURNS = {
     ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "GRVPCSD", "GRVPKDS",
       "GRVPKUS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
-    necks: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX", "STLNSHN"]),
+    necks: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX", "SLADGEH", "STLNSHN"]),
     sides: {
       ASHFKY: { ASHFDYW: "W", TONBDG: "W", LENHAM: "W", MSTONEE: "W",
         ASHFEBS: "E", ASHFUPS: "E", DOVERP: "E", CNTBW: "E", FLKSTNE: "E",
@@ -1538,8 +1538,15 @@ const SIDING_CLASS_RE = new RegExp(
   // beats its section's rule. Ashford's Up Sidings are the case the 12/08
   // book proves: every departure off the Down Sidings lists highest Position
   // first, and all three off the Up Sidings list lowest first.
-  const GP_TURN = new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX"]);
-  const GP_TURN_PRINTS = new Set(["Gvpuphs", "GrPkDCtEE", "Bramdn"]);
+  /* Where a train changes ends between its berth and the main line, so that
+     the unit on Position 2 leads away: three places at Grove Park and the East
+     Headshunt at Slade Green. Slade Green has no other. Its depot and Up
+     Sidings are open to London and to Dartford, Position 1 leads whichever
+     way the train goes, and running into the platform does not turn it: all
+     of that is on the 19-20/12 prints, leg by leg. The first set is the
+     reports' codes, the second the prints' spelling of the same places. */
+  const ENDS_TURN = new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX", "SLADGEH"]);
+  const ENDS_TURN_PRINTS = new Set(["Gvpuphs", "GrPkDCtEE", "Bramdn", "SldGrDEHs"]);
   const PROFILES_G = [
     { bucket: "main", fleets: { "375/6": "4 375", "375/9": "4 375-9",
         "375/3": "3 375", "377/5": "4 377", "376/0": "5 376" },
@@ -1574,10 +1581,10 @@ const SIDING_CLASS_RE = new RegExp(
          leg, and on 19-20/12 all 81 readings at a headshunt, a shunt neck or
          this crossover are a turn. West Marina's shunt neck is not here
          because every departure uses it, and that section's highest-first
-         already allows for it. `neckTurnPrints` is the same three places as
-         the prints spell them, for the weekend books. */
-      neckTurn: GP_TURN,
-      neckTurnPrints: GP_TURN_PRINTS,
+         already allows for it. Slade Green's East Headshunt is the fourth
+         place in the set. `neckTurnPrints` is for the weekend books. */
+      neckTurn: ENDS_TURN,
+      neckTurnPrints: ENDS_TURN_PRINTS,
       /* A unit put away here for the evening is shown finishing here until it
          goes, even when all it does next is run home empty. The 23+10 takes
          three 375/9s from Ramsgate depot to Ashford every night (904/905/916,
@@ -1614,9 +1621,12 @@ const SIDING_CLASS_RE = new RegExp(
          coupled train straight out of there had its rear unit on top, 46 of
          46 on the 15/12, 18/12 and 30/12 reports. The trains that change
          ends on the way to Orpington were right only because of that, so
-         they need the mainline's neckTurn with it. */
-      posAsc: new Set(["CANNON STREET", "GROVE PARK"]), roadPosAsc: new Map(),
-      neckTurn: GP_TURN, neckTurnPrints: GP_TURN_PRINTS,
+         they need the mainline's neckTurn with it. SLADE GREEN is the same
+         again: rear unit on top on 34 of 34 straight off the depot, and
+         right through the East Headshunt only by accident. The depot asked
+         for the direction the train is heading, headshunt allowed for. */
+      posAsc: new Set(["CANNON STREET", "GROVE PARK", "SLADE GREEN"]), roadPosAsc: new Map(),
+      neckTurn: ENDS_TURN, neckTurnPrints: ENDS_TURN_PRINTS,
       firstDep: new Set(["GROVE PARK", "SLADE GREEN"]),
       ecsOnlyOk: new Set(["GROVE PARK", "SLADE GREEN"]) },
     { bucket: "hs", fleets: { "395/0": "6 395" },
