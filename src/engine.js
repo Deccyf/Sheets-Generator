@@ -505,10 +505,10 @@ function generate(diags, prof, stabling, warn){
       // way up. The person writing the numbers down is standing there at the
       // time printed on the sheet, so that is the order they see.
       //
-      // Except on the mainline book at Grove Park (neck_turn). There the
-      // depot wants the unit that leads away to Orpington first, as it does
-      // on a weekday (SG814/815), and SG803/804 and SG817/818 came back as
-      // the wrong way round. The formation is read off the leg out of the
+      // Except at Grove Park, on the mainline and Metro books (neck_turn).
+      // There the depot wants the unit that leads away to Orpington first,
+      // as on a weekday (SG814/815), and SG803/804 and SG817/818 came back
+      // as the wrong way round. The formation is read off the leg out of the
       // place the train changes ends in, so it is still the prints' own.
       if (e.exit_fm.size === 0){
         const f1 = fmtParse(er.fm);

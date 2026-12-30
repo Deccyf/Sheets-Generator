@@ -567,9 +567,10 @@ entry is named on the Review tab for you to check.
 
 **Out of Grove Park towards Orpington**, some trains change ends on the way:
 in the Up Headshunt, in the country end extension, or at Bramdean Crossover
-(BRAMCRX in Genius). On the mainline sheet the unit that leads away to
-Orpington is written first, so those pairs read the other way up from their
-Position numbers — SG815 before SG814 on the 5S07.
+(BRAMCRX in Genius). The unit that leads away to Orpington is written first,
+on the mainline and Metro sheets, weekday and weekend — SG815 before SG814 on
+the 5S07. A weekend sheet times the train off its berth, where the prints may
+still show the pair the other way round.
 
 **A turnround is not a berthing.** At the sidings where units mostly only
 turn round — Plumstead, Bellingham, Gillingham Up, Hastings Park,

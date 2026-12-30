@@ -4,6 +4,28 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.4 — 30 December 2026 — the weekend Metro sheet, leading unit first
+
+3.37.3 put the unit leading away to Orpington first on the weekend mainline
+sheet and left the Metro one in the order off the berth. Asked, the depot
+chose the leading unit for the Metro too. It applies at Grove Park, to trains
+through the Up Headshunt, the country end extension or Bramdean Crossover.
+
+Five rows move on the prints to hand: 5S10, 5R11 and 5Y68 on 19/12, 5S28 and
+5S18 on 20/12. Each now matches the prints' own formation on the leg out of
+the place it changed ends in.
+
+**This reverses 3.2.3 for the row it was reported on.** In September
+SG417/418 on the 10+09 came back as wrong for reading 418 first. It reads 418
+first again. If that is questioned, this is the line to look at
+(`neckTurnPrints` on the Metro profile). Slade Green, Gillingham and Victoria
+keep 3.2.3's rule.
+
+The weekday Metro sheet is unchanged. It reads Grove Park highest Position
+first, which already puts the leading unit first on these trains (SG718 before
+SG717 on the 5S02). The Rules tab no longer says weekend sheets read lowest
+number first "everywhere".
+
 ## 3.37.3 — 30 December 2026 — Bramdean Crossover, and who leads to Orpington
 
 **Reported as SG803/804 and SG817/818 the wrong way round, the unit leading

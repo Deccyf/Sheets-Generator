@@ -515,8 +515,10 @@ test("a unit that turns round inside its section is listed the way up it leaves"
      against a 10+09 the prints show as 417(1)\418(2). The row is timed off
      the first move out of the section, but the formation was being read off
      the LAST one - and between the two the pair runs into the country end
-     extension and comes back out the other way up. Anyone standing at Grove
-     Park at 10+09 wrote both numbers in the wrong box. */
+     extension and comes back out the other way up. 3.2.3 put 417 first.
+     On 30/12 the depot chose the unit leading away to Orpington first at
+     Grove Park on this sheet too, so the row reads 418 first again. The rule
+     3.2.3 made still holds everywhere else: Slade Green, below. */
   const res = run([docx(SECTION_TURN_PRINTS, "prints.docx")]);
   const metro = res.books.find(b => b.road === "Metro");
   const page = metro.sheets.find(s => s.name === "GROVE PARK PM").layout;
@@ -531,10 +533,15 @@ test("a unit that turns round inside its section is listed the way up it leaves"
   assert.equal(at(4, 2), "10+09", "timed off the first move out of the shed");
   assert.equal(at(4, 4), "TUNBRIDGE WELLS",
     "and still bound where the service it forms goes, not where it turns");
-  assert.equal(at(diagRow("SG417"), 5), "1", "417 leads at 10+09");
-  assert.equal(at(diagRow("SG418"), 5), "2", "418 is second at 10+09");
-  // the 10+21 back out of the extension is 418(1)\417(2) - the way up the
-  // row must NOT be dressed, and no second row of its own either
+  assert.equal(at(diagRow("SG418"), 5), "1", "418 leads away out of the extension");
+  assert.equal(at(diagRow("SG417"), 5), "2", "417 is behind it");
+  const sg = run([docx(SECTION_TURN_PRINTS.map(l => l.replace("G Pk Dep", "S Gn Dep")
+    .replace("GrPkDCtEE", "SldGrDEHs")), "prints.docx")]).books.find(b => b.road === "Metro")
+    .sheets.find(s => /^SLADE GREEN/.test(s.name)).layout.cells;
+  const place = n => { const r = sg.find(c => c.c === 6 && String(c.v) === n).r;
+    return String(sg.find(c => c.r === r && c.c === 5).v); };
+  assert.equal(place("SG417") + place("SG418"), "12", "at Slade Green, the order on the leg the row is timed from");
+  // the 10+21 back out of the extension is not a second row of its own
   assert.deepEqual(norm(col1(metro).filter(v => /^\d\d[+.:]\d\d$/.test(v))), [],
     "one entry for the pair, not one per leg");
 });
@@ -945,10 +952,11 @@ test("waiting at Victoria for a late train is not finishing there; at Ramsgate d
   assert.match(ram.said, /GT123 goes out to work again from Ram Depot and finishes at VictGroSh — earlier entries show it finishing at Ram Depot/);
 });
 
-test("on the mainline prints a pair that changes ends leaving Grove Park reads the leading unit first", () => {
+test("on the prints a pair that changes ends leaving Grove Park reads the leading unit first", () => {
   /* SG803/804 to Orpington: 803(1)\\804(2) out of the depot, 804(1)\\803(2)
      away from where it changed ends. 3.2.3 read the first of the two, on a
-     Metro report (SG417/418), and turned this mainline row round with it. */
+     Metro report (SG417/418), and turned this mainline row round with it. The
+     depot has since chosen the leading unit for the Metro sheet as well. */
   const prints = (neck, fleet, a, b) => [a, b].flatMap(n => ["Diagram:\tSG\t" + n + "\tSat", "Fleet:\t" + fleet, "From:\t26/12/2026",
     "\t\tG Pk Dep\t\t08+17\t5F20\t\t0.15\t" + a + "(1)\\" + b + "(2)",
     ...(neck ? ["\t\t" + neck + "\t08+22\t08+29\t5F20\t\t5.35\t" + b + "(1)\\" + a + "(2)"] : []),
@@ -958,8 +966,9 @@ test("on the mainline prints a pair that changes ends leaving Grove Park reads t
     const seen = page.cells.map(c => String(c.v)).join(" ");
     return seen.indexOf(of[2]) < seen.indexOf(of[3]) ? of[2] + "/" + of[3] : of[3] + "/" + of[2];
   };
-  for (const neck of ["Bramdn", "GrPkDCtEE", "Gvpuphs"])
-    assert.equal(order("Mainline", neck, "376/0", "803", "804"), "804/803", neck);
-  assert.equal(order("Mainline", null, "376/0", "803", "804"), "803/804", "straight out, as the depot leg says");
-  assert.equal(order("Metro", "GrPkDCtEE", "465/9", "417", "418"), "417/418", "the Metro sheet keeps the depot leg");
+  for (const [road, fleet, a, b] of [["Mainline", "376/0", "803", "804"], ["Metro", "465/9", "409", "410"]]) {
+    for (const neck of ["Bramdn", "GrPkDCtEE", "Gvpuphs"])
+      assert.equal(order(road, neck, fleet, a, b), b + "/" + a, road + " " + neck);
+    assert.equal(order(road, null, fleet, a, b), a + "/" + b, road + " straight out, as the depot leg says");
+  }
 });
