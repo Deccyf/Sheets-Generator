@@ -4,6 +4,40 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.37.8 — 30 December 2026 — empty runs home: Dartford off, Ramsgate on
+
+**Reported as empty moves printed at places like Dartford, and empties from
+Ramsgate to Ashford missing.** Both were one test, asked wrongly: was the
+unit put away there, or only waiting on its way home? The weekday books went
+by the "#" Genius puts on a shunt, and the weekend ones left off every empty
+run to a depot.
+
+- **Dartford, 30/12.** SG803/804 come off the 2E77, stand 18 minutes in the Up
+  Sidings and go home on the 5D77. They carry a "#", so they were printed. The
+  depot: not berthed, just formed from a service.
+- **Ramsgate, Friday 18/12.** AZ907 stands 72 minutes in the depot before the
+  22+25 to Ashford. It carries no "#", so it was left off.
+- **Ramsgate, Saturday 19/12.** AZ908/625, in the depot from 20+45 and 21+14,
+  leave on the 23+10 to Ashford. The weekend book left it off as a shunt.
+
+The length of the stand decides now, in both engines. `BERTH_STAY`, 65
+minutes, is put away. Less than that in a siding is a wait, marked or not. A
+marked stand in Ramsgate or Gillingham depot counts at any length
+(`DEPOT_CODES`): AZ906 is there 57 minutes before the 00+20. On the five real
+days the waits are 16 to 45 minutes and the rest are 57 or more.
+
+One other line goes: the Metro's Ashford 18+44 on 15/12, SG441/442, 21 minutes
+in the East Sidings. The lines before each of these follow it: AZ908/625 now
+end their earlier lines at Ramsgate, as the weekday sheet has it, and the
+5F49 no longer shows AFE in the AM column. Nothing else moves.
+
+**Not changed.** GT111 to 113 on 15/12 and GT111/112 on 18/12 run into
+Ramsgate platform at 20 15 and leave empty for Ashford at 20+21. By the same
+rule they are not berthed, and the depot's own sheets do not list them. And
+units whose whole day is one empty run from a siding (RM054 off Tonbridge at
+21+40, SG721/722 off Orpington at 16+59 on 30/12) are still left off, now with
+a review line that says so in those words.
+
 ## 3.37.7 — 30 December 2026 — Slade Green, the way the train is heading
 
 The depot's word on the question 3.37.6 left: yes, in the direction the train

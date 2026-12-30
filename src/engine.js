@@ -8,6 +8,7 @@
 (function (root) {
 const { DEST_CODE, BERTH_CODE, NOTE_FROM_BERTH, PLATFORM, BASE_STABLING,
         TRANSIT, STATIONS, MANUAL_LOC, MINOR_SPUR_PRINTS, WAITS_FOR_WORK,
+        BERTH_AREAS, DEPOT_CODES,
         routeRule } = SHEETS_DATA;
 const END_MARKERS = SHEETS_DATA.END_MARKERS_PRINTS;
 const PROFILES = SHEETS_DATA.PROFILES;
@@ -674,9 +675,24 @@ function generate(diags, prof, stabling, warn){
     { const rr = routeRule(sec, e.dest, e.hc); if (rr && rr.via) e.via = rr.via; }
     const dl = e.dest_loc;
     e.time = e.time_raw.replace(/\./g, " ");
+    /* An empty move with no work after it is left off when it is a shunt
+       inside this section's own area, or when the unit was only standing
+       here on its way home. One that was really put away and then leaves for
+       another depot is printed, as on a weekday (genius.js, which tells the
+       two apart the same way). Every such move used to go, and Saturday
+       19/12's 23+10 from Ramsgate depot to Ashford went with them. */
+    const dsec = loc2sec[dl];
+    const inside = grp.has(dl) || (dsec !== undefined &&
+      BERTH_AREAS.some(g => g.has(sec) && g.has(dsec)));
+    const putAwayHere = x => {
+      const st = meta.get(x.dk).stops[x.sa];
+      if (st.arr === null || st.dep === null) return false;
+      return (st.dep - st.arr + 1440) % 1440 >= BERTH_STAY ||
+             (st.hash && DEPOT_CODES.has(st.loc));
+    };
+    e.pause = !inside && stabling.has(dl) && !blocks.some(putAwayHere);
     e.suppress = (!prof.ecs_only_ok.has(sec) && !!e.hc && e.hc[0] === "5"
-                  && !blocks.some(x => x.pax_after)
-                  && (grp.has(dl) || stabling.has(dl)));
+                  && !blocks.some(x => x.pax_after) && (inside || e.pause));
   }
   /* ---- D cross-reference ---- */
   const live = new Set();
@@ -698,7 +714,8 @@ function generate(diags, prof, stabling, warn){
     e.splits_pm = (!e.splits && e.blocks.length > 1 && pairs.size > 1);
     if (e.suppress)
       warn.push(["suppress", e.sec + " " + e.time_raw + " (" +
-                 e.blocks.map(x => dnum(x.num)).join("+") + ")", null, ""]);
+                 e.blocks.map(x => dnum(x.num)).join("+") + ")" +
+                 (e.pause ? " — only on its way to a depot, so not a berthing here" : ""), null, ""]);
   }
   const keys = Array.from(entries.keys());
   keys.sort((ka,kb) => {

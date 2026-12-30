@@ -244,9 +244,10 @@ repeated here. The shape of it:
 
 - **Which movements get a line.** An empty move onto a berth with no
   passenger work after it is not a line, and is named on the Review tab.
-  A pause on the way home to a depot is not a berthing (the `anyShunt`
-  gate: only when the report carries the `#` column at all, settled once
-  per date over every fleet). Long platform stands are an option. At the
+  A pause on the way home to a depot is not a berthing: under `BERTH_STAY`
+  in a siding it is left off, whatever the `#` says, while a marked stand in
+  one of `DEPOT_CODES` counts at any length (3.37.8; weekday only where the
+  report carries the activity column at all, `anyShunt`). Long platform stands are an option. At the
   turnround sidings (`MINOR_SPUR`, with `MINOR_SPUR_NAMES` for the Rules
   tab: Plumstead, Bellingham, Gillingham Up, Hastings Park, St Leonards CET
   and Sevenoaks; `MINOR_SPUR_PRINTS` on the prints, which adds Sidcup) a

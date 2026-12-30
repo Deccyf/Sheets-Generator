@@ -762,6 +762,14 @@ const SIDING_CLASS_RE = new RegExp(
      East to the Folkestone Train Roads print FKE, and RM301 off Ramsgate to
      Gillingham prints GI. */
   const BERTH_AREAS = [new Set(["WEST MARINA", "HASTINGS"])];
+  /* Depots, as against sidings, among the places whose empty moves are not
+     all listed (ecsOnlyOk names the others). A unit marked "#" in a depot has
+     been put away however soon it leaves: AZ906 is in Ramsgate depot for 57
+     minutes on 30/12 before the 00+20. In a siding the mark is not enough.
+     SG803/804 come off a service at Dartford, are marked in the Up Sidings at
+     23 53 and go home on the 5D77 at 00 11, and the depot does not call that
+     berthed. The reports' codes, then the prints' names. */
+  const DEPOT_CODES = new Set(["RAMSGTD", "GLNGDEP", "Ram Depot", "Gill Dep"]);
   const END_MARKERS_GENIUS = {
     "DOVER PRIORY": {
       fke: "FKE END", cbe: "CBE END",
@@ -1111,7 +1119,7 @@ return {
   PRINT_ROAD,
   SIDING_NOTES, END_STYLE, DAY_SHEET,
   CODE2NAME, GROUP_EXTRA, STABLE_CODES, NAME_CODE, FIX_CODE,
-  PROFILES_G, MINOR_SPUR, MINOR_SPUR_NAMES, MINOR_SPUR_PRINTS, BERTH_AREAS, END_MARKERS_GENIUS, ORDER_FIX,
+  PROFILES_G, MINOR_SPUR, MINOR_SPUR_NAMES, MINOR_SPUR_PRINTS, BERTH_AREAS, DEPOT_CODES, END_MARKERS_GENIUS, ORDER_FIX,
   PLATFORM_TURN, TRAIN_TURNS, ORDER_FIX_UNTIL, WAITS_FOR_WORK,
   ROUTE_BY_HC, routeRule,
   DEST_CODE, BERTH_CODE, NOTE_FROM_BERTH, PLATFORM, BASE_STABLING,

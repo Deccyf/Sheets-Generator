@@ -261,7 +261,7 @@ test("8. whether the report carries the shunt column is settled once per date, o
   assert.deepEqual(dart.map(fmt), [], "no Dartford line for the pause");
   const note = res.reviews.metro.find(x => /Left off — DARTFORD/.test(x.msg));
   assert.ok(note, "the metro list says why: " + res.reviews.metro.map(x => x.msg).join(" | "));
-  assert.match(note.msg, /never shunted/);
+  assert.match(note.msg, /only stood here on the way to the depot/);
 });
 
 test("9a. resolver guesses and misses are sentences", () => {
@@ -760,6 +760,28 @@ test("out of Slade Green the unit leading the way the train is heading is first,
       const got = book.get("SLADE GREEN")[0].units.map(u => "SG" + u.diag);
       assert.equal(got.map(d => d === a ? 1 : 2).join("/"), want, fleet + " " + hc);
     }
+});
+
+test("an empty run home prints where the unit was put away, and not where it only waited", async () => {
+  const run = async (fleet, code, stops) => {
+    const r = await built5([{ code, fleet, pos: 1, stops }], "30/12/26");
+    const k = Object.keys(r.labels)[0], secs = fleet === "395/0" ? r.hsSecs[k] : r.secsByDay[k];
+    return [...secs].flatMap(([s, l]) => l.map(e => s + " " + (e.headcode || "").slice(0, 4)));
+  };
+  // SG803 on 30/12: the 2E77 into Dartford, 18 minutes in the Up Sidings with a "#", home on the 5D77
+  const dart = await run("376/0", "SG803", [st5("GRVPCSD", "", "07:19", "5S15"), st5("CANONST", "08:32", "22:52", "2E77"),
+    st5("DARTFD", "23:46", "23:50", "5E77"), st5("DARTFUS", "23:53", "23:53", "", "#"), st5("DARTFUS", "23:53", "00:11", "5D77"),
+    st5("SIDCUP", "00:23", "00:23", "5D77"), st5("GRVPCSD", "00:48", "", "")]);
+  assert.ok(!dart.some(x => x.startsWith("DARTFORD")), dart.join(", "));
+  // Ramsgate depot, then the 5W31 to Ashford
+  const ram = (arr, dep, ev) => run("395/0", "AZ907", [st5("RAMSGTD", "", "05:49", "5J11"), st5("STPANCI", "08:00", "19:00", "1J58"),
+    st5("RAMSGTE", "20:55", "21:00", "5J58"), ...(ev ? [st5("RAMSGTD", arr, arr, "", ev)] : []), st5("RAMSGTD", arr, dep, "5W31"),
+    st5("ASHFDYW", "23:02", "23:02", "5W31"), st5("ASHFDNS", "23:17", "", "")]);
+  const five = l => l.filter(x => x === "RAMSGATE 5W31").length;
+  assert.equal(five(await ram("21:13", "22:25", "#")), 1, "72 minutes");
+  // AZ906 on 30/12: a marked stand in a DEPOT is put away at 57 minutes.
+  // The unmarked long stand (AZ907 on 18/12) is genius.test.mjs's.
+  assert.equal(five(await ram("21:28", "22:25", "#")), 1, "57 minutes, marked");
 });
 
 test("off the Faversham Up Sidings to Margate the pair turns in the platform", async () => {

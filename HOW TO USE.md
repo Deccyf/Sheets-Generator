@@ -589,11 +589,13 @@ that is busy right through gets none, and Grove Park is never ruled.
 > **Left off on purpose**
 >
 > Empty moves into a berth with no passenger work afterwards are not listed
-> — the same as the hand-built sheets. So is a unit that stands somewhere
-> for the last time in the day and then runs empty to a depot without ever
-> being shunted where it stood: that is a wait on the way home, and the line
-> belongs to the depot it is going to. Every one of them is named on the
-> Review tab, so nothing disappears quietly.
+> — the same as the hand-built sheets. So is a unit that comes off its last
+> service, waits in a siding for less than 65 minutes and then runs empty to
+> a depot, like SG803/804 at Dartford before the 5D77: that is a wait on the
+> way home, not a berthing. A unit that really was put away before it runs
+> home empty does get its line — the 23+10 from Ramsgate depot to Ashford,
+> weekday and weekend. Every one left off is named on the Review tab, so
+> nothing disappears quietly.
 
 ---
 

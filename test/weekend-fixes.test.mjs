@@ -972,3 +972,19 @@ test("on the prints a pair that changes ends leaving Grove Park reads the leadin
     assert.equal(order(road, null, fleet, a, b), a + "/" + b, road + " straight out, as the depot leg says");
   }
 });
+
+test("the prints' empties home: Ramsgate depot to Ashford is a line, a wait at Dartford is not", () => {
+  /* Saturday 19/12. AZ908/625 are in Ramsgate depot from 20+45 and 21+14 and
+     leave on the 23+10; SG823/824 stand 16 minutes at Dartford before the
+     5D77. Both used to be left off as positioning shunts. */
+  const day = ["Diagram:\tRM\t908\tSat", "Fleet:\t375/9", "From:\t19/12/2026",
+    "\t\tRam Depot\t\t05+10\t5R10\t\t\t", "\t\tVic (E)\t07.10\t18.10\t1S50\t\t\t", "\t\tRam\t20.20\t20+30\t5S50\t\t\t",
+    "\t\tRam Depot\t20+45\t\t\t#\t\t", "\t\tRam Depot\t\t23+10\t5W66\t\t\t", "\t\tAshfrd DS\t00+08\t\t\t\t\t",
+    "Diagram:\tSG\t823\tSat", "Fleet:\t376/0", "From:\t19/12/2026",
+    "\t\tDart USd\t\t06+21\t5L09\t\t\t", "\t\tDart\t06+26\t06.39\t2A10\t\t\t", "\t\tDart\t23.46\t23+50\t5E77\t\t\t",
+    "\t\tDart USd\t23+54\t\t\t#\t\t", "\t\tDart USd\t\t00+10\t5D77\t\t\t", "\t\tG Pk Dep\t00+35\t\t\t\t\t"];
+  const res = run([docx(day, "prints.docx")]), times = col1(res.books.find(b => b.road === "Mainline"));
+  assert.ok(times.includes("23+10 AFK"), times.join(" | "));
+  assert.ok(!times.some(t => /^00.1\d /.test(t)), times.join(" | "));
+  assert.ok(reviewLines(res).some(l => /DARTFORD 00\+10 \(823\) — only on its way to a depot/.test(l)), reviewLines(res).join(" | "));
+});
