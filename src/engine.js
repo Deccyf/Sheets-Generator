@@ -504,9 +504,22 @@ function generate(diags, prof, stabling, warn){
       // down end headshunt, the Victoria shed - and comes back out the other
       // way up. The person writing the numbers down is standing there at the
       // time printed on the sheet, so that is the order they see.
+      //
+      // Except on the mainline book at Grove Park (neck_turn). There the
+      // depot wants the unit that leads away to Orpington first, as it does
+      // on a weekday (SG814/815), and SG803/804 and SG817/818 came back as
+      // the wrong way round. The formation is read off the leg out of the
+      // place the train changes ends in, so it is still the prints' own.
       if (e.exit_fm.size === 0){
         const f1 = fmtParse(er.fm);
         e.exit_fm = f1.size ? f1 : fmtParse(fmRow.fm);
+        if (prof.neck_turn)
+          for (let k = stops.indexOf(exitStop) + 1; k <= b; k++){
+            const s = stops[k], neck = prof.neck_turn.has(s.loc);
+            if (!neck && !grp.has(s.loc)) break;
+            const f2 = neck && s.dep_idx !== null ? fmtParse(rows[s.dep_idx].fm) : null;
+            if (f2 && f2.size) e.exit_fm = f2;
+          }
       }
     }
   }

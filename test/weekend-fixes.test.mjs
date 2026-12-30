@@ -944,3 +944,22 @@ test("waiting at Victoria for a late train is not finishing there; at Ramsgate d
   assert.equal(ram.cols, "/RE");
   assert.match(ram.said, /GT123 goes out to work again from Ram Depot and finishes at VictGroSh — earlier entries show it finishing at Ram Depot/);
 });
+
+test("on the mainline prints a pair that changes ends leaving Grove Park reads the leading unit first", () => {
+  /* SG803/804 to Orpington: 803(1)\\804(2) out of the depot, 804(1)\\803(2)
+     away from where it changed ends. 3.2.3 read the first of the two, on a
+     Metro report (SG417/418), and turned this mainline row round with it. */
+  const prints = (neck, fleet, a, b) => [a, b].flatMap(n => ["Diagram:\tSG\t" + n + "\tSat", "Fleet:\t" + fleet, "From:\t26/12/2026",
+    "\t\tG Pk Dep\t\t08+17\t5F20\t\t0.15\t" + a + "(1)\\" + b + "(2)",
+    ...(neck ? ["\t\t" + neck + "\t08+22\t08+29\t5F20\t\t5.35\t" + b + "(1)\\" + a + "(2)"] : []),
+    "\t\tOrp\t08+39\t08.54\t2F20\t\t20.06\t" + a + "(1)\\" + b + "(2)", "\t\tCX\t09.30\t\t\t#\t\t"]);
+  const order = (road, ...of) => {
+    const page = pagesOf(run([docx(prints(...of), "prints.docx")]).books.find(b => b.road === road))[0];
+    const seen = page.cells.map(c => String(c.v)).join(" ");
+    return seen.indexOf(of[2]) < seen.indexOf(of[3]) ? of[2] + "/" + of[3] : of[3] + "/" + of[2];
+  };
+  for (const neck of ["Bramdn", "GrPkDCtEE", "Gvpuphs"])
+    assert.equal(order("Mainline", neck, "376/0", "803", "804"), "804/803", neck);
+  assert.equal(order("Mainline", null, "376/0", "803", "804"), "803/804", "straight out, as the depot leg says");
+  assert.equal(order("Metro", "GrPkDCtEE", "465/9", "417", "418"), "417/418", "the Metro sheet keeps the depot leg");
+});

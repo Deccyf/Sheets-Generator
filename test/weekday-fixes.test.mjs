@@ -718,6 +718,24 @@ test("out through the Grove Park Up Headshunt the formation leaves the other way
   assert.equal(order5(await built5(straight), "GROVE PARK", "5V12"), "816/817");
 });
 
+test("over Bramdean Crossover, or through the country end extension, the unit leading to Orpington is first", async () => {
+  /* SG803/804 and SG817/818: the unit leading to Orpington was in position 2.
+     The 5S02 on 15/12 is the shape: off the shed at 05 06, 05 11 to 05 20 on
+     the crossover, back through Grove Park. */
+  const pair = (a, b, stops) => [a, b].map((code, i) => ({ code, fleet: "376/0", pos: i + 1, stops }));
+  const orp = [st5("ORPNGTN", "05:30", "05:45", "2F02"), st5("CANONST", "06:20", "", "")];
+  const bram = [st5("GRVPCSD", "", "05:06", "5S02"), st5("BRAMCRX", "05:11", "05:20", "5S02")];
+  const platform = st5("GRVPK", "05:24", "05:24", "5S02");
+  const r = await built5(pair("SG803", "SG804", [...bram, platform, ...orp]));
+  assert.equal(order5(r, "GROVE PARK", "5S02"), "804/803");
+  const row = r.secsByDay[Object.keys(r.labels)[0]].get("GROVE PARK")[0];
+  assert.equal(fmt(row), "05+06", "still timed off the shed");
+  assert.equal(order5(await built5(pair("SG817", "SG818", [...bram, ...orp])), "GROVE PARK", "5S02"), "818/817",
+    "and when the report leaves out the pass through the platform");
+  assert.equal(order5(await built5(pair("SG803", "SG804", [st5("GRVPCSD", "", "05:06", "5S02"),
+    st5("GRVPDCE", "05:11", "05:20", "5S02"), platform, ...orp])), "GROVE PARK", "5S02"), "804/803");
+});
+
 test("Tonbridge to Hastings reads lowest Position first", async () => {
   // RM035/036 on the 05+08: both days' sheets were put right to 036 first
   const day = [["RM035", 2], ["RM036", 1]].map(([code, pos]) => ({ code, pos, stops: [
