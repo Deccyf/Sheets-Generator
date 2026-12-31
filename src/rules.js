@@ -512,15 +512,17 @@ const SHEETS_RULES = (() => {
            "on the ground — front unit first, facing the way the train is " +
            "about to leave. Get that backwards and a driver walks to the " +
            "wrong end, so it is the part of the sheet worth checking." },
-      env.leadsFirst ? { p: "On the mainline sheet that is worked out for each " +
-           "train. The reports number the units by position, and number 1 is " +
+      env.leadsFirst ? { p: "On the weekday mainline and Metro sheets that is " +
+           "worked out for each train. The reports number the units by position, and number 1 is " +
            "at the front as the train leaves the place where that part of its " +
            "diagram starts. From there the tool counts every time the train " +
            "changes ends: after an even count number 1 still leads, after an " +
            "odd one the train is the other way round. So GT117 is first on " +
            "the 09+42 off the Ashford East Sidings, which runs straight " +
            "through for London, and RM011 is first on the 06 25 to Dover off " +
-           "the Up Sidings, which leaves the platform by the end it came in." } : null,
+           "the Up Sidings, which leaves the platform by the end it came in. " +
+           "SG703 is first on the 05 50 from Charing Cross, because the train " +
+           "starts its day there and has not turned at all." } : null,
       env.leadsFirst ? { p: "The rest of this list is what it falls back on when " +
            "that cannot be settled, because the units have not been one train " +
            "all the way or the train has been somewhere the tool has no " +
@@ -594,7 +596,7 @@ const SHEETS_RULES = (() => {
       "give it and named on the Review tab." });
     ord.push({ p: "If the Diagram Summary was exported without Show diagram " +
       "sections ticked, it gives each unit one position number for the whole " +
-      "day, the morning's. A mainline train that has stayed together is then " +
+      "day, the morning's. A train that has stayed together is then " +
       "worked out from the way round it left in the morning, by counting the " +
       "places it has turned round since. One made up of units from different " +
       "morning trains cannot be, and is named on the Review tab. Ticking the " +

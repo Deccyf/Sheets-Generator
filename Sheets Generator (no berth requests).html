@@ -572,7 +572,7 @@
     </div>
     <div class="lineup" id="lineup" aria-hidden="true"></div>
     <div class="mast-meta">
-      <span class="ver">Version <b>3.38.0</b> · 31 December 2026</span>
+      <span class="ver">Version <b>3.39.0</b> · 31 December 2026</span>
     </div>
   </header>
 
@@ -1296,7 +1296,7 @@
       for themselves is named there, nothing is quietly guessed at.</p>
     <p class="smallprint">Everything runs inside this one file, in the
       browser, on this computer: no report, print or sheet leaves it, and it
-      works without an internet connection. Version 3.38.0
+      works without an internet connection. Version 3.39.0
       &middot; 31 December 2026. If something looks wrong, check you have the
       newest copy before reporting it — an old copy keeps working, and keeps
       its old mistakes.</p>
@@ -1750,9 +1750,10 @@ const SIDING_CLASS_RE = new RegExp(
      are shunted about inside it.
 
      Since 3.38.0 this is also how the mainline book decides which unit leads
-     on any day (leadsFirst in genius.js). Held against the reports: wherever
-     Genius gives fresh Positions to units that have stayed one train, on
-     15/12, 18/12, 30/12 and 31/12, the count agrees with them, 85 of 85. */
+     on any day, and since 3.39.0 the Metro one (leadsFirst in genius.js). Held
+     against the reports: wherever Genius gives fresh Positions to units that
+     have stayed one train, on 15/12, 18/12, 30/12 and 31/12, the count agrees
+     with them, 107 of 107. */
   const TRAIN_TURNS = {
     ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
     necks: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX", "SLADGEH", "STLNSHN"]),
@@ -1774,13 +1775,23 @@ const SIDING_CLASS_RE = new RegExp(
       HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side, { HASTS70: "E" }),
       // London one side, the coast the other
       MSTONEE: { SWLY: "W", LENHAM: "E", ASHFKY: "E" },
-      GLNGHMK: { SWLY: "W", STROOD: "W", RCHT: "W", FAVRSHM: "E", STNGBRN: "E" },
+      GLNGHMK: { SWLY: "W", STROOD: "W", RCHT: "W", FAVRSHM: "E", STNGBRN: "E",
+        GLNGDEP: "E", GLNGMUS: "E" },
       MARGATE: { FAVRSHM: "W", RAMSGTE: "E", RAMSDRW: "E" },
       // the Jubilee and DM sidings run straight through for Tunbridge Wells
       // (the prints, and RM053 leading the 05 31 on 31/12)
       TONBDG: { SVNOAKS: "W", ASHFKY: "E", TUNWELL: "E", TUNWTB: "E",
         TONBDMS: "W", TONBPMY: "W" },
-      ORPNGTN: { GRVPK: "W", SVNOAKS: "E" },
+      ORPNGTN: { GRVPK: "W", BCKNHMJ: "W", BELNGHM: "W", ORPNDSG: "W", SVNOAKS: "E" },
+      TUNWELL: { TONBDG: "W", TUNWTB: "E", BATTLE: "E", HASTING: "E" },
+      /* Dartford's sidings are at the Gravesend end, so a train off them runs
+         straight through for London: 402(1)\403(2) all the way on Sunday
+         20/12's 07+27, 707(1)\708(2) on Saturday's 05+30. Slade Green's depot
+         and Up Sidings are on the Dartford side of the platform there. */
+      DARTFD: { SIDCUP: "W", CRFD: "W", SLADEGN: "W", BLKHTH: "W", ELTHAM: "W", BRNHRST: "W",
+        SLADEGD: "W", SLADGUS: "W", DARTFUS: "E", DARTFDS: "E", GRVSEND: "E" },
+      SLADEGN: { WOLWCHA: "W", PLMS: "W", PLMSTCS: "W", SLADEGD: "E", SLADGUS: "E", DARTFD: "E" },
+      CRFD: { SIDCUP: "W", SLADEGD: "E", SLADGUS: "E", DARTFD: "E" },
       FLKSTNC: { ASHFKY: "W", FLKSTNE: "E", FLKSETR: "E", DOVERP: "E" },
       BRSR: { MARGATE: "W", RAMSGTE: "E", RAMSDRW: "E", RAMSGTD: "E" },
       MINSTER: { CNTBW: "W", RAMSGTE: "E", RAMSGTD: "E", RAMSDRW: "E" },
@@ -2031,6 +2042,7 @@ const SIDING_CLASS_RE = new RegExp(
          right through the East Headshunt only by accident. The depot asked
          for the direction the train is heading, headshunt allowed for. */
       posAsc: new Set(["CANNON STREET", "GROVE PARK", "SLADE GREEN"]), roadPosAsc: new Map(),
+      leadsFirst: true,
       neckTurn: ENDS_TURN, neckTurnPrints: ENDS_TURN_PRINTS,
       firstDep: new Set(["GROVE PARK", "SLADE GREEN"]),
       ecsOnlyOk: new Set(["GROVE PARK", "SLADE GREEN"]) },
@@ -2993,15 +3005,17 @@ const SHEETS_RULES = (() => {
            "on the ground — front unit first, facing the way the train is " +
            "about to leave. Get that backwards and a driver walks to the " +
            "wrong end, so it is the part of the sheet worth checking." },
-      env.leadsFirst ? { p: "On the mainline sheet that is worked out for each " +
-           "train. The reports number the units by position, and number 1 is " +
+      env.leadsFirst ? { p: "On the weekday mainline and Metro sheets that is " +
+           "worked out for each train. The reports number the units by position, and number 1 is " +
            "at the front as the train leaves the place where that part of its " +
            "diagram starts. From there the tool counts every time the train " +
            "changes ends: after an even count number 1 still leads, after an " +
            "odd one the train is the other way round. So GT117 is first on " +
            "the 09+42 off the Ashford East Sidings, which runs straight " +
            "through for London, and RM011 is first on the 06 25 to Dover off " +
-           "the Up Sidings, which leaves the platform by the end it came in." } : null,
+           "the Up Sidings, which leaves the platform by the end it came in. " +
+           "SG703 is first on the 05 50 from Charing Cross, because the train " +
+           "starts its day there and has not turned at all." } : null,
       env.leadsFirst ? { p: "The rest of this list is what it falls back on when " +
            "that cannot be settled, because the units have not been one train " +
            "all the way or the train has been somewhere the tool has no " +
@@ -3075,7 +3089,7 @@ const SHEETS_RULES = (() => {
       "give it and named on the Review tab." });
     ord.push({ p: "If the Diagram Summary was exported without Show diagram " +
       "sections ticked, it gives each unit one position number for the whole " +
-      "day, the morning's. A mainline train that has stayed together is then " +
+      "day, the morning's. A train that has stayed together is then " +
       "worked out from the way round it left in the morning, by counting the " +
       "places it has turned round since. One made up of units from different " +
       "morning trains cannot be, and is named on the Review tab. Ticking the " +
@@ -9003,7 +9017,7 @@ const GENIUS = (() => {
     }
     /* In time order where one row's order is worked out from an earlier one's;
        otherwise as they were found, which is what every other export prints. */
-    const walk = fx.amOnly && prof.bucket === "main"
+    const walk = fx.amOnly && prof.leadsFirst
       ? [...entries.values()].sort((a, b) => a.tmin - b.tmin) : [...entries.values()];
     for (const e of walk) {
       const blocks = [];
@@ -9268,7 +9282,7 @@ const GENIUS = (() => {
         blocks.sort((x, y) => (pe(y) - pe(x)) || byDiag(x, y));
       /* No Position for this working at all, only the morning's: work it out
          from the order these units last left somewhere in (see orderFromBefore). */
-      const stale = fx.amOnly && prof.bucket === "main" && blocks.length > 1 &&
+      const stale = fx.amOnly && prof.leadsFirst && blocks.length > 1 &&
         blocks.some(x => x.si > 0);
       const workedOut = stale ? orderFromBefore(e, blocks) : null;
       const lead = prof.leadsFirst && !stale && blocks.length > 1 ? leadsFirst(e, blocks) : null;
@@ -10047,7 +10061,7 @@ const GENIUS = (() => {
      the start-of-day Position, and every afternoon formation is then ordered
      on where its units stood that morning - four of the six checkable Grove
      Park PM formations wrong on 17/08. The Detail carries no Position either,
-     but it does say where each train turns round, so a mainline formation
+     but it does say where each train turns round, so a formation
      that has been one train since the morning is worked out from there
      (orderFromBefore). One that has not cannot be, so it is still said: on
      the Review tab, and in the message above the books.
@@ -10075,7 +10089,7 @@ const GENIUS = (() => {
     if (busy < 5 || busy * 3 < seen.size) return undefined;
     return ["This Diagram Summary was exported without \u201cShow diagram " +
       "sections\u201d ticked, so it carries only the morning unit positions. " +
-      "Mainline afternoon formations were worked out from the morning ones; " +
+      "Afternoon formations were worked out from the morning ones; " +
       "any that could not be are named under Order to check and may print the " +
       "wrong way round. In Genius: File \u203a Session Settings, tick it, and " +
       "run the Summary again \u2014 or put those right with Reverse on the Unit " +

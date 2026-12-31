@@ -4,6 +4,31 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.39.0 — 31 December 2026 — the front unit on the Metro sheet too
+
+The weekday Metro sheet now works out which unit leads the way the mainline one
+has since 3.38.0. Outside Grove Park, Slade Green and Cannon Street it read
+every location highest Position first, which had never been checked.
+
+- **What moves.** 15 coupled trains on 31/12, 14 on 30/12, 27 on 15/12 and 25
+  on 18/12: Dartford, Charing Cross, Orpington, Gillingham, Tonbridge,
+  Plumstead, Victoria and Bellingham. Most start their day there, so nothing
+  has turned them and Position 1 leads. The weekend prints have several of the
+  same trains that way round (Orpington 05 07 and 08 34, Charing Cross 05 20
+  and 05 50, Gillingham 04+13).
+- **Dartford, settled.** Its sidings are at the Gravesend end, so a train off
+  them to London runs straight through. The prints show it on both days.
+- **The table.** Dartford, Slade Green, Crayford, Orpington, Tunbridge Wells and
+  Gillingham have their sides in it now. With them the check against Genius's
+  own fresh Positions rises from 85 of 85 to 107 of 107, and 258 of 264 coupled
+  Metro trains are worked out. The rest keep the location's direction.
+- **Nothing on the mainline sheet changes**, nor at Metro Grove Park or Slade
+  Green, on those four days.
+
+**With "Show diagram sections" left off** the Metro afternoon is now carried
+forward from the morning like the mainline's. On the 15/12 reports that takes
+46 wrong orders to 7, and all 7 are named on the Review tab.
+
 ## 3.38.0 — 31 December 2026 — the front unit, worked out train by train
 
 **Reported off the 31/12 sheets: eight pairs the wrong way round.** RM053/054,

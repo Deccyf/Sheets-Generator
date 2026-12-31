@@ -128,7 +128,7 @@ on the PC and drop that copy instead.
 > **File › Session Settings** › tick **"Show diagram sections on the diagram
 > summary report"**. It is the one setting that decides what the reports
 > contain. Without it the Summary carries only where each unit stood at the
-> start of the day. The tool then works out the mainline afternoon from the
+> start of the day. The tool then works out the afternoon from the
 > morning where a train has stayed together, but a train made up from two
 > morning ones cannot be worked out, and may print the wrong way round. The
 > message above the books says if it happened, and the Review tab names each
@@ -556,12 +556,12 @@ the way out (`FKE END` / `CBE END` at Dover Priory, and so on), and the
 headcode in the sections that quote it.
 
 **Which unit comes first** is the unit at the front as the train leaves. On
-the mainline weekday sheet the tool works it out for each train: **Position**
+the weekday mainline and Metro sheets the tool works it out for each train: **Position**
 1 in the Summary leads from where that part of the diagram starts, and every
 time the train changes ends after that turns it round. So the same sidings can
 read either way — GT117 is first on the 09+42 from Ashford to London, RM011 on
-the 06 25 to Dover. Where that cannot be settled, and on the Metro sheet, the
-Position is read from the end each section is usually read from. Where
+the 06 25 to Dover. Where that cannot be settled, the Position is read from
+the end each section is usually read from. Where
 two units share a Position, it is usually because one was put away at the
 berth and given a fresh number as it left, while the other still carries the
 number it had earlier in the day — RM308 and RM917 out of the Victoria
@@ -929,7 +929,7 @@ on the tab, set out every rule it follows.
 | *"“…” is a spreadsheet — this tab doesn’t read spreadsheets. …"* | An Excel file was dropped on the Weekend or Base diagrams tab. Drop the diagram prints Word document, or a text or CSV save of it. |
 | A card says *"No … diagrams in these reports — nothing to build."* | No diagrams for that fleet are in the paperwork. Nothing wrong — but in Genius, check a Control Cycle exists for that fleet. |
 | The High Speed sheet's arrivals side is empty | The day before's Summary and Detail were not dropped. Add them and the books are built again with the arrivals. |
-| *"This Diagram Summary was exported without “Show diagram sections” ticked …"* on the Review tab | The Genius setting was off. The books are built, and most mainline afternoon formations are worked out from the morning. The ones that could not be are named under *Order to check*, and may be the wrong way round. Re-export with it ticked, or check those and put them right with **Reverse**. |
+| *"This Diagram Summary was exported without “Show diagram sections” ticked …"* on the Review tab | The Genius setting was off. The books are built, and most afternoon formations are worked out from the morning. The ones that could not be are named under *Order to check*, and may be the wrong way round. Re-export with it ticked, or check those and put them right with **Reverse**. |
 | Two units are the wrong way round | Look for the note above first. Otherwise look under *Order to check*: either the reports could not settle it, or the note says one unit's Position was left over from earlier in the day and how the tool settled it (*"… so 917 is taken as Position 2"*). If the entry is not there, the order came from the tables. Either way, press **Reverse** on the Unit order tab and tell us. |
 | A location has its own heading | A unit berthed somewhere the section list has never heard of. It is under *Locations and codes* — check where it should live. |
 | A train seems to be missing | Read *Left off the sheet* first. A unit that only turns round for under 65 minutes in the Plumstead, Bellingham, Gillingham Up, Hastings Park, St Leonards CET or Sevenoaks sidings — SG829 on its 5Z82, say — has no line there on purpose: it was not put away. Otherwise, note the diagram number and report it. |
