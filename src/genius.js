@@ -732,8 +732,24 @@ const GENIUS = (() => {
        leaving another: 0 or 1 for each stop on the way, and null as soon as
        one of them is somewhere the tables cannot answer for. */
     const roadOf = c => GP_DEPOT.has(c) ? "GRVPK" : c;
+    /* Which end of Grove Park a train comes in by, or goes out by: its
+       sidings are open to London and to Orpington, and it only changes ends
+       there if it leaves by the end it came in. The headshunt and Bramdean
+       are both at the London end, whichever way the train goes after them. */
+    const gpEnd = (stops, k, step) => {
+      for (let i = k + step; i >= 0 && i < stops.length; i += step) {
+        const c = stops[i].code;
+        if (TRAIN_TURNS.necks.has(c)) return "N";
+        if (c !== "GRVPK" && !GP_DEPOT.has(c)) return TRAIN_TURNS.beyondGrovePark.has(c) ? "S" : "N";
+      }
+      return null;
+    };
     function turnAt(stops, k) {
       const s = stops[k];
+      if (GP_DEPOT.has(s.code) && !TRAIN_TURNS.necks.has(s.code)) {
+        const a = gpEnd(stops, k, -1), b = gpEnd(stops, k, 1);
+        return a === null || b === null ? null : a === b ? 1 : 0;
+      }
       if (TRAIN_TURNS.ends.has(s.code)) return 1;
       if (TRAIN_TURNS.necks.has(s.code)) return s.arr !== null && s.dep !== null && s.dep > s.arr ? 1 : 0;
       const a = stops[k - 1] ? roadOf(stops[k - 1].code) : null;
@@ -775,6 +791,51 @@ const GENIUS = (() => {
         return n % 2 ? order.reverse() : order;
       }
       return null;
+    }
+    /* ---- which unit leads ----
+       The order these units stand in as they leave here, front unit first, off
+       the reports alone. A Summary section's Position 1 leads as the train
+       leaves the place that section starts at, and every change of ends since
+       has turned it over. null where the units were not one train from there to
+       here, or a place on the way is not in the tables, and then the section's
+       own direction stands (posAsc and the rest). */
+    function leadsFirst(e, blocks) {
+      if (new Set(blocks.map(x => x.pos)).size !== blocks.length ||
+          blocks.some(x => x.pos == null)) return null;
+      const at = blocks.map(x => {
+        const from = posFrom.get(x), { stops } = meta.get(x.diag);
+        for (let k = x.exitIdx; k >= 0; k--)
+          if (from != null && stops[k].dep !== null && sortkey(stops[k].dep) === sortkey(from)) return k;
+        return null;
+      });
+      if (at.some(k => k === null)) return null;
+      /* From the move the row is timed off to the last place before it is out
+         of the section: Ashford's empties are timed off the yard and still
+         have the platform to go through, and a Grove Park one may have the
+         headshunt. The way it is heading as it goes is what counts, so a
+         new headcode in the platform does not end it. Not to `li`, which for a train that runs out and straight
+         back is the second time it leaves. */
+      const extra = GROUP_EXTRA[e.sec];
+      const endOf = x => {
+        const { stops } = meta.get(x.diag);
+        let k = x.exitIdx;
+        while (k + 1 < stops.length && k + 1 < x.sb && stops[k + 1].dep !== null &&
+               (areaOf(stops[k + 1]) === e.sec || (extra && extra.has(stops[k + 1].code)))) k++;
+        return k;
+      };
+      const path = (x, a, b) => meta.get(x.diag).stops.slice(a, b + 1)
+        .map(s => s.code + "/" + s.dep + "/" + s.hcOut).join(" ");
+      const end = blocks.map(endOf), p0 = path(blocks[0], at[0], end[0]);
+      if (!blocks.every((x, i) => path(x, at[i], end[i]) === p0)) return null;
+      const { stops } = meta.get(blocks[0].diag);
+      let n = 0;
+      for (let k = at[0] + 1; k <= end[0]; k++) {
+        const t = turnAt(stops, k);
+        if (t === null) return null;
+        n += t;
+      }
+      const up = blocks.slice().sort((x, y) => x.pos - y.pos).map(x => x.diag);
+      return n % 2 ? up.reverse() : up;
     }
     /* In time order where one row's order is worked out from an earlier one's;
        otherwise as they were found, which is what every other export prints. */
@@ -1046,11 +1107,13 @@ const GENIUS = (() => {
       const stale = fx.amOnly && prof.bucket === "main" && blocks.length > 1 &&
         blocks.some(x => x.si > 0);
       const workedOut = stale ? orderFromBefore(e, blocks) : null;
+      const lead = prof.leadsFirst && !stale && blocks.length > 1 ? leadsFirst(e, blocks) : null;
       if (workedOut) blocks.sort((x, y) => workedOut.indexOf(x.diag) - workedOut.indexOf(y.diag));
+      else if (lead) blocks.sort((x, y) => lead.indexOf(x.diag) - lead.indexOf(y.diag));
       if (stale) e.unsure = !workedOut;
       /* Called at the platform but a side is not in the table: the order is
          left exactly as it was, and said out loud rather than guessed. */
-      if (blocks.length > 1 && !workedOut && blocks.some(x => x.turn === null))
+      if (blocks.length > 1 && !workedOut && !lead && blocks.some(x => x.turn === null))
         warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + ": " +
           blocks.map(x => x.diag.slice(2)).join(", ") + " runs through the " +
           "platform from a road this book does not have a side for, so the " +

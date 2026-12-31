@@ -572,7 +572,7 @@
     </div>
     <div class="lineup" id="lineup" aria-hidden="true"></div>
     <div class="mast-meta">
-      <span class="ver">Version <b>3.37.9</b> · 30 December 2026</span>
+      <span class="ver">Version <b>3.38.0</b> · 31 December 2026</span>
     </div>
   </header>
 
@@ -1921,8 +1921,8 @@
       for themselves is named there, nothing is quietly guessed at.</p>
     <p class="smallprint">Everything runs inside this one file, in the
       browser, on this computer: no report, print or sheet leaves it, and it
-      works without an internet connection. Version 3.37.9
-      &middot; 30 December 2026. If something looks wrong, check you have the
+      works without an internet connection. Version 3.38.0
+      &middot; 31 December 2026. If something looks wrong, check you have the
       newest copy before reporting it — an old copy keeps working, and keeps
       its old mistakes.</p>
   </footer>
@@ -2372,11 +2372,17 @@ const SIDING_CLASS_RE = new RegExp(
               YE621) are put on the side that makes that come out right, as
               PLATFORM_TURN's are.
      Ramsgate depot is left out on purpose: it is open at both ends and units
-     are shunted about inside it. */
+     are shunted about inside it.
+
+     Since 3.38.0 this is also how the mainline book decides which unit leads
+     on any day (leadsFirst in genius.js). Held against the reports: wherever
+     Genius gives fresh Positions to units that have stayed one train, on
+     15/12, 18/12, 30/12 and 31/12, the count agrees with them, 85 of 85. */
   const TRAIN_TURNS = {
-    ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "GRVPCSD", "GRVPKDS",
-      "GRVPKUS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
+    ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
     necks: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX", "SLADGEH", "STLNSHN"]),
+    // the next place a train calls when it leaves Grove Park by the country end
+    beyondGrovePark: new Set(["ORPNGTN", "ORPNDSG", "SVNOAKS", "TONBDG", "SWLY"]),
     sides: {
       ASHFKY: { ASHFDYW: "W", TONBDG: "W", LENHAM: "W", MSTONEE: "W",
         ASHFEBS: "E", ASHFUPS: "E", DOVERP: "E", CNTBW: "E", FLKSTNE: "E",
@@ -2384,12 +2390,21 @@ const SIDING_CLASS_RE = new RegExp(
       RAMSGTE: PLATFORM_TURN.RAMSGATE.side,
       DOVERP: Object.assign({ FLKSTNE: "A", FLKSETR: "A" }, PLATFORM_TURN["DOVER PRIORY"].side),
       FAVRSHM: PLATFORM_TURN.FAVERSHAM.side,
-      HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side),
+      /* Signal 70 is on the Ore side here, whatever PLATFORM_TURN calls it.
+         That table counts the platform alone and makes one turn of the trip
+         out to the signal and back; here the signal is counted as the turn it
+         is, and the train then runs straight through. Sunday 20/12's prints:
+         14(1)\15(2) out of Hastings, 15(1)\14(2) from Hast 70, and the same
+         out of the platform to Charing Cross. */
+      HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side, { HASTS70: "E" }),
       // London one side, the coast the other
       MSTONEE: { SWLY: "W", LENHAM: "E", ASHFKY: "E" },
       GLNGHMK: { SWLY: "W", STROOD: "W", RCHT: "W", FAVRSHM: "E", STNGBRN: "E" },
       MARGATE: { FAVRSHM: "W", RAMSGTE: "E", RAMSDRW: "E" },
-      TONBDG: { SVNOAKS: "W", ASHFKY: "E", TUNWELL: "E", TUNWTB: "E" },
+      // the Jubilee and DM sidings run straight through for Tunbridge Wells
+      // (the prints, and RM053 leading the 05 31 on 31/12)
+      TONBDG: { SVNOAKS: "W", ASHFKY: "E", TUNWELL: "E", TUNWTB: "E",
+        TONBDMS: "W", TONBPMY: "W" },
       ORPNGTN: { GRVPK: "W", SVNOAKS: "E" },
       FLKSTNC: { ASHFKY: "W", FLKSTNE: "E", FLKSETR: "E", DOVERP: "E" },
       BRSR: { MARGATE: "W", RAMSGTE: "E", RAMSDRW: "E", RAMSGTD: "E" },
@@ -2593,6 +2608,11 @@ const SIDING_CLASS_RE = new RegExp(
          because every departure uses it, and that section's highest-first
          already allows for it. Slade Green's East Headshunt is the fourth
          place in the set. `neckTurnPrints` is for the weekend books. */
+      /* The front unit first, worked out for each train from the Positions
+         and the changes of ends since they were given (leadsFirst in
+         genius.js). posAsc and the rest below it are what a train falls back
+         on when that cannot be settled. */
+      leadsFirst: true,
       neckTurn: ENDS_TURN,
       neckTurnPrints: ENDS_TURN_PRINTS,
       /* A unit put away here for the evening is shown finishing here until it
@@ -3598,6 +3618,19 @@ const SHEETS_RULES = (() => {
            "on the ground — front unit first, facing the way the train is " +
            "about to leave. Get that backwards and a driver walks to the " +
            "wrong end, so it is the part of the sheet worth checking." },
+      env.leadsFirst ? { p: "On the mainline sheet that is worked out for each " +
+           "train. The reports number the units by position, and number 1 is " +
+           "at the front as the train leaves the place where that part of its " +
+           "diagram starts. From there the tool counts every time the train " +
+           "changes ends: after an even count number 1 still leads, after an " +
+           "odd one the train is the other way round. So GT117 is first on " +
+           "the 09+42 off the Ashford East Sidings, which runs straight " +
+           "through for London, and RM011 is first on the 06 25 to Dover off " +
+           "the Up Sidings, which leaves the platform by the end it came in." } : null,
+      env.leadsFirst ? { p: "The rest of this list is what it falls back on when " +
+           "that cannot be settled, because the units have not been one train " +
+           "all the way or the train has been somewhere the tool has no " +
+           "directions for." } : null,
       { p: "The reports do not say which way round a train is. What they do " +
            "give is a position number for each unit in the formation, and " +
            "that number is steady from day to day. So for each location we " +
@@ -3605,7 +3638,7 @@ const SHEETS_RULES = (() => {
            "hand-written book — whether its formations come out right read " +
            "lowest number first or highest number first, and the tool " +
            "follows that." },
-    ];
+    ].filter(Boolean);
     const asc = (env.posAsc || []).filter(inBook).slice().sort();
     // "everywhere else" is nothing at all in a one-page book like Ramsgate's
     ord.push({ p: !asc.length
@@ -9488,8 +9521,24 @@ const GENIUS = (() => {
        leaving another: 0 or 1 for each stop on the way, and null as soon as
        one of them is somewhere the tables cannot answer for. */
     const roadOf = c => GP_DEPOT.has(c) ? "GRVPK" : c;
+    /* Which end of Grove Park a train comes in by, or goes out by: its
+       sidings are open to London and to Orpington, and it only changes ends
+       there if it leaves by the end it came in. The headshunt and Bramdean
+       are both at the London end, whichever way the train goes after them. */
+    const gpEnd = (stops, k, step) => {
+      for (let i = k + step; i >= 0 && i < stops.length; i += step) {
+        const c = stops[i].code;
+        if (TRAIN_TURNS.necks.has(c)) return "N";
+        if (c !== "GRVPK" && !GP_DEPOT.has(c)) return TRAIN_TURNS.beyondGrovePark.has(c) ? "S" : "N";
+      }
+      return null;
+    };
     function turnAt(stops, k) {
       const s = stops[k];
+      if (GP_DEPOT.has(s.code) && !TRAIN_TURNS.necks.has(s.code)) {
+        const a = gpEnd(stops, k, -1), b = gpEnd(stops, k, 1);
+        return a === null || b === null ? null : a === b ? 1 : 0;
+      }
       if (TRAIN_TURNS.ends.has(s.code)) return 1;
       if (TRAIN_TURNS.necks.has(s.code)) return s.arr !== null && s.dep !== null && s.dep > s.arr ? 1 : 0;
       const a = stops[k - 1] ? roadOf(stops[k - 1].code) : null;
@@ -9531,6 +9580,51 @@ const GENIUS = (() => {
         return n % 2 ? order.reverse() : order;
       }
       return null;
+    }
+    /* ---- which unit leads ----
+       The order these units stand in as they leave here, front unit first, off
+       the reports alone. A Summary section's Position 1 leads as the train
+       leaves the place that section starts at, and every change of ends since
+       has turned it over. null where the units were not one train from there to
+       here, or a place on the way is not in the tables, and then the section's
+       own direction stands (posAsc and the rest). */
+    function leadsFirst(e, blocks) {
+      if (new Set(blocks.map(x => x.pos)).size !== blocks.length ||
+          blocks.some(x => x.pos == null)) return null;
+      const at = blocks.map(x => {
+        const from = posFrom.get(x), { stops } = meta.get(x.diag);
+        for (let k = x.exitIdx; k >= 0; k--)
+          if (from != null && stops[k].dep !== null && sortkey(stops[k].dep) === sortkey(from)) return k;
+        return null;
+      });
+      if (at.some(k => k === null)) return null;
+      /* From the move the row is timed off to the last place before it is out
+         of the section: Ashford's empties are timed off the yard and still
+         have the platform to go through, and a Grove Park one may have the
+         headshunt. The way it is heading as it goes is what counts, so a
+         new headcode in the platform does not end it. Not to `li`, which for a train that runs out and straight
+         back is the second time it leaves. */
+      const extra = GROUP_EXTRA[e.sec];
+      const endOf = x => {
+        const { stops } = meta.get(x.diag);
+        let k = x.exitIdx;
+        while (k + 1 < stops.length && k + 1 < x.sb && stops[k + 1].dep !== null &&
+               (areaOf(stops[k + 1]) === e.sec || (extra && extra.has(stops[k + 1].code)))) k++;
+        return k;
+      };
+      const path = (x, a, b) => meta.get(x.diag).stops.slice(a, b + 1)
+        .map(s => s.code + "/" + s.dep + "/" + s.hcOut).join(" ");
+      const end = blocks.map(endOf), p0 = path(blocks[0], at[0], end[0]);
+      if (!blocks.every((x, i) => path(x, at[i], end[i]) === p0)) return null;
+      const { stops } = meta.get(blocks[0].diag);
+      let n = 0;
+      for (let k = at[0] + 1; k <= end[0]; k++) {
+        const t = turnAt(stops, k);
+        if (t === null) return null;
+        n += t;
+      }
+      const up = blocks.slice().sort((x, y) => x.pos - y.pos).map(x => x.diag);
+      return n % 2 ? up.reverse() : up;
     }
     /* In time order where one row's order is worked out from an earlier one's;
        otherwise as they were found, which is what every other export prints. */
@@ -9802,11 +9896,13 @@ const GENIUS = (() => {
       const stale = fx.amOnly && prof.bucket === "main" && blocks.length > 1 &&
         blocks.some(x => x.si > 0);
       const workedOut = stale ? orderFromBefore(e, blocks) : null;
+      const lead = prof.leadsFirst && !stale && blocks.length > 1 ? leadsFirst(e, blocks) : null;
       if (workedOut) blocks.sort((x, y) => workedOut.indexOf(x.diag) - workedOut.indexOf(y.diag));
+      else if (lead) blocks.sort((x, y) => lead.indexOf(x.diag) - lead.indexOf(y.diag));
       if (stale) e.unsure = !workedOut;
       /* Called at the platform but a side is not in the table: the order is
          left exactly as it was, and said out loud rather than guessed. */
-      if (blocks.length > 1 && !workedOut && blocks.some(x => x.turn === null))
+      if (blocks.length > 1 && !workedOut && !lead && blocks.some(x => x.turn === null))
         warn.push({ sec: e.sec, msg: e.sec + " " + fmtT(e.tmin, e.hc) + ": " +
           blocks.map(x => x.diag.slice(2)).join(", ") + " runs through the " +
           "platform from a road this book does not have a side for, so the " +
@@ -16217,7 +16313,7 @@ function rulesEnv(b, res, secNames) {
     roadPosAsc: prof.roadPosAsc ? [...prof.roadPosAsc] : [],
     platformTurn: Object.keys(SHEETS_DATA.PLATFORM_TURN),
     outAsc: prof.outAsc ? [...prof.outAsc.keys()] : [],
-    neckTurn: !!prof.neckTurn,
+    neckTurn: !!prof.neckTurn, leadsFirst: !!prof.leadsFirst,
     firstDep: [...(prof.firstDep || [])].sort(),
     firstDepAll: !!prof.firstDepAll,
     ecsOnlyOk: [...(prof.ecsOnlyOk || [])].sort(),

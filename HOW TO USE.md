@@ -555,9 +555,13 @@ the departure, the end markers where the two ends of a train are named for
 the way out (`FKE END` / `CBE END` at Dover Priory, and so on), and the
 headcode in the sections that quote it.
 
-**Which unit comes first** is taken from the diagram's **Position** in the
-Summary, read from the end each section is read from; a few sections and
-sidings run the other way, and known formations are pinned outright. Where
+**Which unit comes first** is the unit at the front as the train leaves. On
+the mainline weekday sheet the tool works it out for each train: **Position**
+1 in the Summary leads from where that part of the diagram starts, and every
+time the train changes ends after that turns it round. So the same sidings can
+read either way — GT117 is first on the 09+42 from Ashford to London, RM011 on
+the 06 25 to Dover. Where that cannot be settled, and on the Metro sheet, the
+Position is read from the end each section is usually read from. Where
 two units share a Position, it is usually because one was put away at the
 berth and given a fresh number as it left, while the other still carries the
 number it had earlier in the day — RM308 and RM917 out of the Victoria

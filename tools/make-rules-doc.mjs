@@ -74,7 +74,7 @@ function envFor(book) {
     roadPosAsc: prof.roadPosAsc ? [...prof.roadPosAsc] : [],
     platformTurn: Object.keys(D.PLATFORM_TURN),
     outAsc: prof.outAsc ? [...prof.outAsc.keys()] : [],
-    neckTurn: !!prof.neckTurn,
+    neckTurn: !!prof.neckTurn, leadsFirst: !!prof.leadsFirst,
     firstDep: [...(prof.firstDep || [])].sort(),
     firstDepAll: !!prof.firstDepAll,
     ecsOnlyOk: [...(prof.ecsOnlyOk || [])].sort(),
