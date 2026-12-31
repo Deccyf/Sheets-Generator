@@ -313,7 +313,7 @@ test("9c. the AM-only Summary note names the setting, briefly, with a › menu p
   const note = res.review.find(m => /Show diagram sections/.test(m));
   assert.equal(note,
     "This Diagram Summary was exported without “Show diagram sections” ticked, " +
-    "so it carries only the morning unit positions. Mainline afternoon formations " +
+    "so it carries only the morning unit positions. Afternoon formations " +
     "were worked out from the morning ones; any that could not be are named under " +
     "Order to check and may print the wrong way round. In Genius: File › Session " +
     "Settings, tick it, and run the Summary again — or put those right with " +
@@ -828,6 +828,23 @@ test("the front unit is worked out from the Positions and the changes of ends si
   // Victoria's sidings still turn in the terminus
   assert.equal(await lead("VICTORIA", "5K08", "RM056", "RM057", [st5("VICTGCS", "", "05:30", "5K08"), st5("VICTRIE", "05:36", "05:42", "2K08"),
     st5("NUNHEAD", "05:55", "05:55", "2K08"), st5("FAVRSHM", "07:25", "07:26", "2K08"), cst]), "057/056");
+});
+
+test("the Metro sheet works out the front unit the same way", async () => {
+  const lead = async (sec, hc, a, b, stops) => {
+    const r = await built5([a, b].map((code, i) => ({ code, fleet: "465/9", pos: i + 1, stops })), "31/12/26");
+    const e = (r.metroSecs[Object.keys(r.labels)[0]].get(sec) || []).find(x => (x.headcode || "").startsWith(hc));
+    return e ? e.units.map(u => u.diag).join("/") : "(no row)";
+  };
+  const end = st5("CANONST", "10:30", "", "");
+  assert.equal(await lead("CHARING CROSS", "2N10", "SG703", "SG704", [st5("CHRX", "", "05:50", "2N10"),
+    st5("SIDCUP", "06:25", "06:26", "2N10"), st5("GRVSEND", "07:03", "07:20", "1D10"), end]), "703/704", "starts its day there");
+  assert.equal(await lead("DARTFORD", "5U52", "SG405", "SG406", [st5("DARTFUS", "", "05:26", "5U52"), st5("DARTFD", "05:29", "05:31", "2U52"),
+    st5("SLADEGN", "05:36", "05:37", "2U52"), end]), "405/406", "off the Dartford sidings to London, straight through");
+  assert.equal(await lead("ORPINGTON", "5F91", "SG453", "SG454", [st5("ORPNDSG", "", "05:08", "5F91"), st5("ORPNGTN", "05:12", "05:22", "2F91"),
+    st5("GRVPK", "05:34", "05:35", "2F91"), end]), "454/453", "off the Orpington sidings to London, turns in the platform");
+  assert.equal(await lead("VICTORIA", "2D20", "SG425", "SG426", [st5("VICTGCS", "", "05:10", "5V20"), st5("VICTRIE", "05:16", "05:27", "2D20"),
+    st5("BCKNHMJ", "05:50", "05:51", "2D20"), end]), "426/425", "Victoria's sidings turn in the terminus");
 });
 
 test("Positions given in the morning are carried through Grove Park, whichever end the train leaves by", async () => {

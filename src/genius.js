@@ -839,7 +839,7 @@ const GENIUS = (() => {
     }
     /* In time order where one row's order is worked out from an earlier one's;
        otherwise as they were found, which is what every other export prints. */
-    const walk = fx.amOnly && prof.bucket === "main"
+    const walk = fx.amOnly && prof.leadsFirst
       ? [...entries.values()].sort((a, b) => a.tmin - b.tmin) : [...entries.values()];
     for (const e of walk) {
       const blocks = [];
@@ -1104,7 +1104,7 @@ const GENIUS = (() => {
         blocks.sort((x, y) => (pe(y) - pe(x)) || byDiag(x, y));
       /* No Position for this working at all, only the morning's: work it out
          from the order these units last left somewhere in (see orderFromBefore). */
-      const stale = fx.amOnly && prof.bucket === "main" && blocks.length > 1 &&
+      const stale = fx.amOnly && prof.leadsFirst && blocks.length > 1 &&
         blocks.some(x => x.si > 0);
       const workedOut = stale ? orderFromBefore(e, blocks) : null;
       const lead = prof.leadsFirst && !stale && blocks.length > 1 ? leadsFirst(e, blocks) : null;
@@ -1883,7 +1883,7 @@ const GENIUS = (() => {
      the start-of-day Position, and every afternoon formation is then ordered
      on where its units stood that morning - four of the six checkable Grove
      Park PM formations wrong on 17/08. The Detail carries no Position either,
-     but it does say where each train turns round, so a mainline formation
+     but it does say where each train turns round, so a formation
      that has been one train since the morning is worked out from there
      (orderFromBefore). One that has not cannot be, so it is still said: on
      the Review tab, and in the message above the books.
@@ -1911,7 +1911,7 @@ const GENIUS = (() => {
     if (busy < 5 || busy * 3 < seen.size) return undefined;
     return ["This Diagram Summary was exported without \u201cShow diagram " +
       "sections\u201d ticked, so it carries only the morning unit positions. " +
-      "Mainline afternoon formations were worked out from the morning ones; " +
+      "Afternoon formations were worked out from the morning ones; " +
       "any that could not be are named under Order to check and may print the " +
       "wrong way round. In Genius: File \u203a Session Settings, tick it, and " +
       "run the Summary again \u2014 or put those right with Reverse on the Unit " +

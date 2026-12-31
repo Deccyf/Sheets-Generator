@@ -1365,9 +1365,10 @@ const SIDING_CLASS_RE = new RegExp(
      are shunted about inside it.
 
      Since 3.38.0 this is also how the mainline book decides which unit leads
-     on any day (leadsFirst in genius.js). Held against the reports: wherever
-     Genius gives fresh Positions to units that have stayed one train, on
-     15/12, 18/12, 30/12 and 31/12, the count agrees with them, 85 of 85. */
+     on any day, and since 3.39.0 the Metro one (leadsFirst in genius.js). Held
+     against the reports: wherever Genius gives fresh Positions to units that
+     have stayed one train, on 15/12, 18/12, 30/12 and 31/12, the count agrees
+     with them, 107 of 107. */
   const TRAIN_TURNS = {
     ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
     necks: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX", "SLADGEH", "STLNSHN"]),
@@ -1389,13 +1390,23 @@ const SIDING_CLASS_RE = new RegExp(
       HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side, { HASTS70: "E" }),
       // London one side, the coast the other
       MSTONEE: { SWLY: "W", LENHAM: "E", ASHFKY: "E" },
-      GLNGHMK: { SWLY: "W", STROOD: "W", RCHT: "W", FAVRSHM: "E", STNGBRN: "E" },
+      GLNGHMK: { SWLY: "W", STROOD: "W", RCHT: "W", FAVRSHM: "E", STNGBRN: "E",
+        GLNGDEP: "E", GLNGMUS: "E" },
       MARGATE: { FAVRSHM: "W", RAMSGTE: "E", RAMSDRW: "E" },
       // the Jubilee and DM sidings run straight through for Tunbridge Wells
       // (the prints, and RM053 leading the 05 31 on 31/12)
       TONBDG: { SVNOAKS: "W", ASHFKY: "E", TUNWELL: "E", TUNWTB: "E",
         TONBDMS: "W", TONBPMY: "W" },
-      ORPNGTN: { GRVPK: "W", SVNOAKS: "E" },
+      ORPNGTN: { GRVPK: "W", BCKNHMJ: "W", BELNGHM: "W", ORPNDSG: "W", SVNOAKS: "E" },
+      TUNWELL: { TONBDG: "W", TUNWTB: "E", BATTLE: "E", HASTING: "E" },
+      /* Dartford's sidings are at the Gravesend end, so a train off them runs
+         straight through for London: 402(1)\403(2) all the way on Sunday
+         20/12's 07+27, 707(1)\708(2) on Saturday's 05+30. Slade Green's depot
+         and Up Sidings are on the Dartford side of the platform there. */
+      DARTFD: { SIDCUP: "W", CRFD: "W", SLADEGN: "W", BLKHTH: "W", ELTHAM: "W", BRNHRST: "W",
+        SLADEGD: "W", SLADGUS: "W", DARTFUS: "E", DARTFDS: "E", GRVSEND: "E" },
+      SLADEGN: { WOLWCHA: "W", PLMS: "W", PLMSTCS: "W", SLADEGD: "E", SLADGUS: "E", DARTFD: "E" },
+      CRFD: { SIDCUP: "W", SLADEGD: "E", SLADGUS: "E", DARTFD: "E" },
       FLKSTNC: { ASHFKY: "W", FLKSTNE: "E", FLKSETR: "E", DOVERP: "E" },
       BRSR: { MARGATE: "W", RAMSGTE: "E", RAMSDRW: "E", RAMSGTD: "E" },
       MINSTER: { CNTBW: "W", RAMSGTE: "E", RAMSGTD: "E", RAMSDRW: "E" },
@@ -1646,6 +1657,7 @@ const SIDING_CLASS_RE = new RegExp(
          right through the East Headshunt only by accident. The depot asked
          for the direction the train is heading, headshunt allowed for. */
       posAsc: new Set(["CANNON STREET", "GROVE PARK", "SLADE GREEN"]), roadPosAsc: new Map(),
+      leadsFirst: true,
       neckTurn: ENDS_TURN, neckTurnPrints: ENDS_TURN_PRINTS,
       firstDep: new Set(["GROVE PARK", "SLADE GREEN"]),
       ecsOnlyOk: new Set(["GROVE PARK", "SLADE GREEN"]) },
