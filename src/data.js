@@ -420,11 +420,17 @@ const SIDING_CLASS_RE = new RegExp(
               YE621) are put on the side that makes that come out right, as
               PLATFORM_TURN's are.
      Ramsgate depot is left out on purpose: it is open at both ends and units
-     are shunted about inside it. */
+     are shunted about inside it.
+
+     Since 3.38.0 this is also how the mainline book decides which unit leads
+     on any day (leadsFirst in genius.js). Held against the reports: wherever
+     Genius gives fresh Positions to units that have stayed one train, on
+     15/12, 18/12, 30/12 and 31/12, the count agrees with them, 85 of 85. */
   const TRAIN_TURNS = {
-    ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "GRVPCSD", "GRVPKDS",
-      "GRVPKUS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
+    ends: new Set(["CANONST", "CHRX", "VICTRIE", "BLFR", "HAYS", "VICTGCS", "ASHFDNS", "ASHFUPS", "ASHFEBS", "STLNWCS", "HASTPSD"]),
     necks: new Set(["GRVPUHS", "GRVPDCE", "BRAMCRX", "SLADGEH", "STLNSHN"]),
+    // the next place a train calls when it leaves Grove Park by the country end
+    beyondGrovePark: new Set(["ORPNGTN", "ORPNDSG", "SVNOAKS", "TONBDG", "SWLY"]),
     sides: {
       ASHFKY: { ASHFDYW: "W", TONBDG: "W", LENHAM: "W", MSTONEE: "W",
         ASHFEBS: "E", ASHFUPS: "E", DOVERP: "E", CNTBW: "E", FLKSTNE: "E",
@@ -432,12 +438,21 @@ const SIDING_CLASS_RE = new RegExp(
       RAMSGTE: PLATFORM_TURN.RAMSGATE.side,
       DOVERP: Object.assign({ FLKSTNE: "A", FLKSETR: "A" }, PLATFORM_TURN["DOVER PRIORY"].side),
       FAVRSHM: PLATFORM_TURN.FAVERSHAM.side,
-      HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side),
+      /* Signal 70 is on the Ore side here, whatever PLATFORM_TURN calls it.
+         That table counts the platform alone and makes one turn of the trip
+         out to the signal and back; here the signal is counted as the turn it
+         is, and the train then runs straight through. Sunday 20/12's prints:
+         14(1)\15(2) out of Hastings, 15(1)\14(2) from Hast 70, and the same
+         out of the platform to Charing Cross. */
+      HASTING: Object.assign({ STLNCET: "W" }, PLATFORM_TURN.HASTINGS.side, { HASTS70: "E" }),
       // London one side, the coast the other
       MSTONEE: { SWLY: "W", LENHAM: "E", ASHFKY: "E" },
       GLNGHMK: { SWLY: "W", STROOD: "W", RCHT: "W", FAVRSHM: "E", STNGBRN: "E" },
       MARGATE: { FAVRSHM: "W", RAMSGTE: "E", RAMSDRW: "E" },
-      TONBDG: { SVNOAKS: "W", ASHFKY: "E", TUNWELL: "E", TUNWTB: "E" },
+      // the Jubilee and DM sidings run straight through for Tunbridge Wells
+      // (the prints, and RM053 leading the 05 31 on 31/12)
+      TONBDG: { SVNOAKS: "W", ASHFKY: "E", TUNWELL: "E", TUNWTB: "E",
+        TONBDMS: "W", TONBPMY: "W" },
       ORPNGTN: { GRVPK: "W", SVNOAKS: "E" },
       FLKSTNC: { ASHFKY: "W", FLKSTNE: "E", FLKSETR: "E", DOVERP: "E" },
       BRSR: { MARGATE: "W", RAMSGTE: "E", RAMSDRW: "E", RAMSGTD: "E" },
@@ -641,6 +656,11 @@ const SIDING_CLASS_RE = new RegExp(
          because every departure uses it, and that section's highest-first
          already allows for it. Slade Green's East Headshunt is the fourth
          place in the set. `neckTurnPrints` is for the weekend books. */
+      /* The front unit first, worked out for each train from the Positions
+         and the changes of ends since they were given (leadsFirst in
+         genius.js). posAsc and the rest below it are what a train falls back
+         on when that cannot be settled. */
+      leadsFirst: true,
       neckTurn: ENDS_TURN,
       neckTurnPrints: ENDS_TURN_PRINTS,
       /* A unit put away here for the evening is shown finishing here until it

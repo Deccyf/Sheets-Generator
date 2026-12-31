@@ -4,6 +4,54 @@ What changed, release by release, and why. The README describes the tool as
 it is now; this file keeps the story of how it got there, so the README does
 not have to.
 
+## 3.38.0 — 31 December 2026 — the front unit, worked out train by train
+
+**Reported off the 31/12 sheets: eight pairs the wrong way round.** RM053/054,
+RM020/021, RM022/023, SG803/804, RM027/028, RM010/011, GT117/118 and
+RM056/057. All eight are right to report. Three were already put right in
+3.37.3 and 3.37.5 (SG803/804, and the two at Faversham). The other five are
+wrong in every version tried, 3.36.0 to 3.37.9.
+
+**One cause.** Each location had a direction, "Ashford reads highest Position
+first", and exceptions had been added to it one report at a time. The direction
+belongs to the train and not to the place:
+
+| Pair | Train | Why the location's direction was wrong |
+|---|---|---|
+| GT117/118 | Ashford 09+42 to London | off the East Sidings, so straight through |
+| RM010/011 | Ashford 06 25 to Dover | off the Up Sidings, so it turns in the platform |
+| RM053/054 | Tonbridge 05 31 to Hastings | off the sidings and away to the coast, straight through |
+| RM056/057 | Victoria 05 42 to Dover | starts in the platform, nothing to turn |
+| RM027/028 | Hastings 07 46 to London | out to the Park Sidings and back first |
+
+Trains like these five run on 30/12 and 31/12, in the Christmas timetable, and
+not on 15/12 or 18/12, which is why it came to light now.
+
+**The rule now** (`leadsFirst`, mainline weekday book): Position 1 leads from
+the place the Position was given, and each change of ends since turns the
+train over. The table of turns was already here, written in 3.37.0 for
+Summaries with no diagram sections. The locations' own directions stay as what
+a train falls back on, about one in ten.
+
+**What it was held against.**
+
+- The five pairs come right, and so do three more on 31/12 that were not
+  reported: Ashford 05+54 (RM003 leads) and 08 28 (RM008), and Grove Park
+  09+02 (RM909). The last is a train Genius had given fresh Positions to on
+  30/12, swapped, and did not on 31/12.
+- On 15/12 and 18/12, the days with the depot's corrected sheets, none of the
+  175 coupled mainline trains changes.
+- Wherever Genius gives fresh Positions to units that have stayed one train,
+  over the four days, the count agrees with them: 85 of 85, Metro included.
+
+Two entries in the table were wrong and are put right. Grove Park's sidings are
+open at both ends, so a train in from London and out to Orpington does not turn
+there. Hastings signal 70 is on the Ore side.
+
+**Not changed: the Metro sheet.** Away from Grove Park and Slade Green it still
+reads by location, and the same count disagrees with it on 7 to 17 trains a
+day.
+
 ## 3.37.9 — 30 December 2026 — in the sidings all day, then home empty
 
 The question 3.37.8 left. RM054 stands in the Tonbridge Jubilee sidings from

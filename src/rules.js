@@ -512,6 +512,19 @@ const SHEETS_RULES = (() => {
            "on the ground — front unit first, facing the way the train is " +
            "about to leave. Get that backwards and a driver walks to the " +
            "wrong end, so it is the part of the sheet worth checking." },
+      env.leadsFirst ? { p: "On the mainline sheet that is worked out for each " +
+           "train. The reports number the units by position, and number 1 is " +
+           "at the front as the train leaves the place where that part of its " +
+           "diagram starts. From there the tool counts every time the train " +
+           "changes ends: after an even count number 1 still leads, after an " +
+           "odd one the train is the other way round. So GT117 is first on " +
+           "the 09+42 off the Ashford East Sidings, which runs straight " +
+           "through for London, and RM011 is first on the 06 25 to Dover off " +
+           "the Up Sidings, which leaves the platform by the end it came in." } : null,
+      env.leadsFirst ? { p: "The rest of this list is what it falls back on when " +
+           "that cannot be settled, because the units have not been one train " +
+           "all the way or the train has been somewhere the tool has no " +
+           "directions for." } : null,
       { p: "The reports do not say which way round a train is. What they do " +
            "give is a position number for each unit in the formation, and " +
            "that number is steady from day to day. So for each location we " +
@@ -519,7 +532,7 @@ const SHEETS_RULES = (() => {
            "hand-written book — whether its formations come out right read " +
            "lowest number first or highest number first, and the tool " +
            "follows that." },
-    ];
+    ].filter(Boolean);
     const asc = (env.posAsc || []).filter(inBook).slice().sort();
     // "everywhere else" is nothing at all in a one-page book like Ramsgate's
     ord.push({ p: !asc.length

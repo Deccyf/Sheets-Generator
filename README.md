@@ -275,8 +275,12 @@ repeated here. The shape of it:
   Park or Slade Green (`neckTurnPrints`, 3.37.3 to 3.37.7): the unit leading
   away is first, as in the weekday books. The destination stays with the service the row forms.
 - **Which unit prints first.** Position 1 leads as a train leaves its berth,
-  and each change of ends after that turns it round. Each section reads from
-  one end (`posAsc`, with `roadPosAsc` for a road that faces the other way
+  and each change of ends after that turns it round. The mainline weekday book
+  works that out for each train (`leadsFirst`, 3.38.0): from the place its
+  Position was given, count the turns in `TRAIN_TURNS` to the point it is clear
+  of the section. Where the units were not one train all the way, or a place is
+  not in the table, it falls back on the section's own direction, which is
+  also what the Metro book uses. Each section reads from one end (`posAsc`, with `roadPosAsc` for a road that faces the other way
   and `outAsc` for a road trains leave by either end: Ashford Down Sidings
   and Tonbridge, for the coast); a formation that turned round in the
   platform (`PLATFORM_TURN`) or in a headshunt (`neckTurn`) prints the other

@@ -803,6 +803,49 @@ test("a unit that starts its day in a siding and only runs home empty is listed"
   assert.ok(cells.includes("GROVE PARK") && !cells.includes("GPD"), "the destination in full: " + cells.join(" | "));
 });
 
+test("the front unit is worked out from the Positions and the changes of ends since", async () => {
+  /* The depot's list for 31/12, on that day's reports. Every one is a train
+     the location's own direction had the wrong way round: it was going the
+     other way, came off other sidings, or had been out and back first. */
+  const lead = async (sec, hc, a, b, stops, rows) => {
+    const r = await built5([a, b].map((code, i) => ({ code, pos: i + 1, stops, ...(rows ? { rows: rows(i) } : {}) })), "31/12/26");
+    return order5(r, sec, hc);
+  };
+  const cst = st5("CANONST", "10:30", "", "");
+  assert.equal(await lead("ASHFORD", "5A70", "GT117", "GT118", [st5("ASHFEBS", "", "09:34", "5A70"),
+    st5("ASHFKY", "09:38", "09:42", "5A70"), st5("MSTONEE", "10:09", "10:14", "1U70"), cst]), "117/118", "East Sidings to London, straight through");
+  assert.equal(await lead("ASHFORD", "2R04", "RM010", "RM011", [st5("ASHFUPS", "", "06:16", "5W05"),
+    st5("ASHFKY", "06:18", "06:25", "2R04"), st5("DOVERP", "06:55", "07:28", "2W18"), cst]), "011/010", "Up Sidings to Dover, turns in the platform");
+  assert.equal(await lead("TONBRIDGE", "2E07", "RM053", "RM054", [st5("TONBDMS", "", "05:24", "5E07"),
+    st5("TONBDG", "05:26", "05:31", "2E07"), st5("TUNWELL", "05:40", "05:50", "5H07"), cst]), "053/054", "Tonbridge sidings to the coast, straight through");
+  assert.equal(await lead("VICTORIA", "2K06", "RM056", "RM057", [st5("VICTRIE", "", "05:42", "2K06"),
+    st5("NUNHEAD", "05:55", "05:55", "2K06"), st5("FAVRSHM", "07:25", "07:26", "2K06"), cst]), "056/057", "starts in the platform");
+  assert.equal(await lead("HASTINGS", "1H64", "RM027", "RM028", [st5("HASTING", "", "07:28", "5H64"), st5("HASTPSD", "07:32", "07:39", "5H64"),
+    st5("HASTING", "07:43", "07:46", "1H64"), st5("BATTLE", "08:06", "08:07", "1H64"), cst]), "028/027", "out to the Park Sidings and back");
+  // not on the list: the empty to Ramsgate that runs through the yard without stopping
+  assert.equal(await lead("ASHFORD", "5R16", "RM003", "RM004", [st5("ASHFDNS", "", "05:43", "5R16"), st5("ASHFDYW", "05:54", "05:54", "5R16"),
+    st5("CNTBW", "06:11", "06:11", "5R16"), st5("RAMSGTE", "06:29", "06:42", "2W16"), cst]), "003/004");
+  // Victoria's sidings still turn in the terminus
+  assert.equal(await lead("VICTORIA", "5K08", "RM056", "RM057", [st5("VICTGCS", "", "05:30", "5K08"), st5("VICTRIE", "05:36", "05:42", "2K08"),
+    st5("NUNHEAD", "05:55", "05:55", "2K08"), st5("FAVRSHM", "07:25", "07:26", "2K08"), cst]), "057/056");
+});
+
+test("Positions given in the morning are carried through Grove Park, whichever end the train leaves by", async () => {
+  /* RM908/909 on 31/12: Positions given at Ramsgate at 05 33 and not again at
+     Grove Park. On 30/12 the same train got fresh ones there, swapped. */
+  const run = async (from, on) => {
+    const r = await built5(["RM908", "RM909"].map((code, i) => ({ code, fleet: "375/9", pos: i + 1, stops: [
+      st5("ASHFEBS", "", "05:33", "5G69"), st5("ASHFKY", "05:38", "05:45", "1G69"), ...from,
+      st5("GRVPCSD", "08:33", "09:02", on[0].hc), ...on] })), "31/12/26");
+    return order5(r, "GROVE PARK", on[0].hc);
+  };
+  const london = [st5("TONBDG", "06:20", "06:21", "1G69"), st5("CANONST", "07:58", "08:10", "5J69")];
+  const north = [st5("NUNHEAD", "09:31", "09:31", "5Y70"), st5("VICTRIE", "09:45", "", "")];
+  const south = [st5("ORPNGTN", "09:15", "09:15", "5Y71"), st5("TONBDG", "09:40", "", "")];
+  assert.equal(await run(london, north), "908/909", "in from London and out to London: Cannon Street and the shed, two turns");
+  assert.equal(await run(london, south), "909/908", "in from London and out to Orpington: straight through the shed, one turn");
+});
+
 test("off the Faversham Up Sidings to Margate the pair turns in the platform", async () => {
   /* RM018/019 on the 06 30 of 30/12. Saturday 19/12's prints have the same
      train: 8(1)\9(2) out of the sidings, 9(1)\8(2) out of the platform. */
